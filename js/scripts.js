@@ -122,7 +122,9 @@
             applyTheme(savedTheme());
         }
 
-        /* === CAT COMPANION === */
+        /* === CAT COMPANION ===
+           The cat itself, its bubble and when it shows are js/cat-companion.js (shared with the
+           other websites, set up by #cat-companion in index.html); this is what it says here. */
         const catMessages = [
             "Psst. I helped build this site... mostly by sitting on the keyboard.",
             "I've knocked all the pens off the desk. My work here is done.",
@@ -162,75 +164,7 @@
             "Right, that's enough screen time for one day. Where's the telly remote?",
             "Kalofsh një ditë të bukur!"
         ];
-
-        function setupCatCompanion() {
-            const cat = document.getElementById('cat-companion');
-            const bubble = document.getElementById('cat-speech-bubble');
-            if (!cat || !bubble) return;
-
-            cat.setAttribute('role', 'button');
-            cat.setAttribute('tabindex', '0');
-            cat.setAttribute('aria-label', 'Cat Companion: Click for a message');
-
-            let hideTimer;
-            let lastIndex = -1; // Track the last message to avoid repeats
-
-            // Every show and hide goes through these two, so there is only
-            // ever one timer. A bubble clicked away used to leave its timer
-            // running, and it then cut the *next* message short.
-            const hide = () => {
-                clearTimeout(hideTimer);
-                bubble.classList.remove('visible');
-            };
-
-            // Up long enough to read: about 60 ms a character, never under 5 s.
-            const show = (text) => {
-                clearTimeout(hideTimer);
-                bubble.textContent = text;
-                bubble.classList.add('visible');
-                hideTimer = setTimeout(hide, Math.max(5000, 2000 + text.length * 60));
-            };
-
-            const triggerCatInteraction = () => {
-                const chance = 10000;
-                const randomNumber = Math.floor(Math.random() * chance);
-
-                if (randomNumber === 0) {
-                    window.open('https://youtu.be/dQw4w9WgXcQ', '_blank', 'noopener');
-                    return;
-                }
-
-                let randomIndex;
-                do {
-                    randomIndex = Math.floor(Math.random() * catMessages.length);
-                } while (randomIndex === lastIndex && catMessages.length > 1);
-                lastIndex = randomIndex;
-
-                const message = catMessages[randomIndex];
-                show(typeof message === 'function' ? message() : message);
-            };
-
-            cat.addEventListener('click', (event) => {
-                event.stopPropagation();
-                triggerCatInteraction();
-            });
-
-            cat.addEventListener('keydown', (event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    triggerCatInteraction();
-                }
-            });
-
-            document.addEventListener('click', (event) => {
-                if (!cat.contains(event.target)) hide();
-            });
-
-            document.addEventListener('keydown', (event) => {
-                if (event.key === 'Escape') hide();
-            });
-        }
+        window.CatCompanion?.configure({ messages: catMessages });
 
         /* === YEAR === */
         function updateYear() {
@@ -242,7 +176,6 @@
         document.addEventListener('DOMContentLoaded', function () {
             updateYear();
             setupTheme();
-            setupCatCompanion();
             updateButtonGroupRadii();
             // Rows can change without the window changing: the icon kit and
             // the web font both arrive after this and widen the buttons.
@@ -252,9 +185,4 @@
             } else {
                 window.addEventListener('resize', updateButtonGroupRadii);
             }
-
-            // main.css hides the cat by default until this class is added; this page has
-            // no content to wait for, so show it straight away.
-            const cat = document.getElementById('cat-companion');
-            if (cat) cat.classList.add('visible');
         });

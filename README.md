@@ -42,7 +42,56 @@ Each tool has its own folder. These files are shared or used by the home page:
 |---|---|
 | [css/main.css](css/main.css) | Shared colors and components; its "APP FORMS" section is the Syllabase / Stando form style the tool pages opt into with `<body class="app-form">` |
 | [css/styles.css](css/styles.css), [js/scripts.js](js/scripts.js) | Home page layout and behavior |
+| [js/cat-companion.js](js/cat-companion.js) | The cat companion of every website (below) |
 | [miscellaneous/](miscellaneous/) | Site assets |
+
+### 🐈 The cat companion
+
+[js/cat-companion.js](js/cat-companion.js) is the one copy of the cat companion:
+the drawing (in two styles), its animations, the speech bubble and its behaviour. This website,
+eriseldagoga.com, Stando and Syllabase all load it from
+`https://bredliplaku.com/js/cat-companion.js`, so a change made here reaches all
+of them once it is published.
+
+Each website sets up its own cat. A page has one where it has the element, and
+loads the script:
+
+```html
+<div id="cat-companion" data-position="right" data-min-width="1000"></div>
+<script defer src="https://bredliplaku.com/js/cat-companion.js"></script>
+```
+
+- **Where and when** are data attributes on the element: `data-position`
+  (`right` or `left`), `data-offset`, `data-bottom`, `data-size`,
+  `data-min-width` (narrower windows have no room, and it slips away),
+  `data-show="manual"` (it waits for `CatCompanion.show()`), `data-dark` (how
+  to tell the page is dark), `data-easter-egg="false"` and
+  `data-enabled="false"`. On a wide screen every website keeps the defaults
+  (bottom right, 20px from the side, on the bottom edge, 150px wide), so the
+  cat and its bubble sit and look the same everywhere; change them only for
+  narrow screens.
+- **Which cat**: `data-style="vector"` (the default: smooth shapes and a bold
+  line) or `data-style="pixel"` (a pixel sprite). Both move the same way. A
+  website's script can also switch it: `CatCompanion.configure({ style: 'pixel' })`.
+- **What it says** comes from the website's own script:
+  `window.CatCompanion?.configure({ messages: [...] })`. A message can also be
+  a function, worked out when it is said.
+- **Turning it off**: leave the element out, or set `data-enabled="false"`.
+
+The top of the file lists every option and the methods pages can call (`show`,
+`hide`, `say`, `perch` and others). Where each website sets its cat up:
+
+| Website | Cat | Where and when | What it says |
+|---|---|---|---|
+| bredliplaku.com | pixel | `#cat-companion` in [index.html](index.html) | [js/scripts.js](js/scripts.js) |
+| eriseldagoga.com | vector | `#cat-companion` in its `index.html` | its `js/scripts.js` |
+| Stando | pixel | `#cat-companion` in its `index.html` (`data-stando-cat` on websites that embed it) | `setupCatCompanion()` in its `js/scripts.js` |
+| Syllabase | pixel | `#cat-companion` in `courses/index.html` and `exam/index.html` (`data-teaching-cat` on lecturer websites) | `js/course-page.js` and `exam/js/cat.js` |
+
+A website that embeds Stando or Syllabase picks its cat with the opt-in
+attribute's value: `data-stando-cat="vector"` or `data-teaching-cat="vector"`
+(eriseldagoga.com's attendance and teaching pages, and `syllabase.al/egoga/`, do).
+Without a value it gets the app's own, pixel.
 
 **When changing shared code:**
 
@@ -50,3 +99,5 @@ Each tool has its own folder. These files are shared or used by the home page:
 - Load page-specific styles after shared styles.
 - Update every reference when renaming a file.
 - Publish renamed files together with the HTML that loads them.
+- Other websites load [js/cat-companion.js](js/cat-companion.js): keep its name,
+  and keep its options and methods working for them.
