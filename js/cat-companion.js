@@ -33,6 +33,10 @@
    gets annoyed: ears back, then its nose in the air, and it ignores presses until a few
    seconds after the fast ones stop.
 
+   At Christmas it wears a Santa hat: while <html> has the class "christmas" (js/christmas.js
+   puts it there from 1 December to 5 January), on every cat, in both styles. The hat's tip
+   flops about on a spring of its own, as the ears do.
+
    CatMascot draws the cat alone: any element with data-cat-mascot (its value "pixel" for the
    pixel style) is filled when the page loads; CatMascot.mount(el, { style }) fills one later.
    The element sets the width (the drawing keeps a 260:190 shape). prefers-reduced-motion keeps
@@ -40,6 +44,17 @@
 window.CatMascot = window.CatMascot || (() => {
     const W = 260, H = 190, TAU = Math.PI * 2;
     let count = 0;
+
+    // The Santa hat, while <html> has the class "christmas"; cats already drawn put it on (or
+    // take it off) when that changes.
+    const festive = () => document.documentElement.classList.contains('christmas');
+    let santa = festive();
+    const redraws = new Set();
+    new MutationObserver(() => {
+        if (festive() === santa) return;
+        santa = !santa;
+        redraws.forEach(fn => fn());
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
     // ── Small maths ──
     const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -276,6 +291,15 @@ window.CatMascot = window.CatMascot || (() => {
                 p.flick += 0.45 * Math.sin(TAU * 1.3 * u) * e; p.tailAmp *= 1 + 0.3 * e;
             },
         },
+        // Pressed again while annoyed: a huff, ears pinned and a jerk of the head (not the tail).
+        huff: {
+            dur: 0.5,
+            run(p, u) {
+                const k = keys([[0, 0], [0.07, 1], [0.5, 0]], u);
+                p.earL -= 16 * k; p.earR += 16 * k; p.headY -= 1.6 * k; p.headRot += 2.5 * k;
+                p.whisk -= 6 * k; shut(p, 0.3 * k); p.flat = max(p.flat, k);
+            },
+        },
         // Lying down, a little annoyed: the tail thumps the ground, again and again.
         thump: {
             dur: 2.6,
@@ -423,8 +447,8 @@ window.CatMascot = window.CatMascot || (() => {
             this.t = 0; this.acts = []; this.queue = []; this.views = [];
             this.phase = 0; this.qphase = 0; this.left = 0;
             this.nb = 1.2; this.ne = 3.5; this.ng = 6; this.nf = 4.5;
-            this.prevY = 0; this.prevVy = 0; this.gaze = [0, 0]; this.gazeTo = [0, 0];
-            this.sp = { head: [0, 0], earL: [0, 0], earR: [0, 0], whisk: [0, 0] };
+            this.prevY = 0; this.prevVy = 0; this.prevRot = 0; this.prevRv = 0; this.gaze = [0, 0]; this.gazeTo = [0, 0];
+            this.sp = { head: [0, 0], earL: [0, 0], earR: [0, 0], whisk: [0, 0], hat: [0, 0] };
             this.rest = null; this.asleep = false; this.still = false;
             this.pose = this.base(0);
         }
@@ -447,7 +471,7 @@ window.CatMascot = window.CatMascot || (() => {
                 headX: 0, headY: 0, headRot: q * (1.4 * Math.sin(TAU * t / 9.1) + 0.6 * Math.sin(TAU * t / 4.3 + 1.3)),
                 look: 0, lookY: 0, eyeX: 0, eyeY: 0, lidL: 0, lidR: 0, happy: 0, pupil: 1,
                 earL: 0, earR: 0, whisk: q * 1.2 * Math.sin(TAU * t / 3.6 + 0.6),
-                mouth: 0, flat: 0, smirk: 0, tongue: 0, lick: 0, paw: 0, kneadL: 0, kneadR: 0, blush: 0, dip: 0, zz: -1,
+                mouth: 0, flat: 0, smirk: 0, tongue: 0, lick: 0, paw: 0, kneadL: 0, kneadR: 0, blush: 0, dip: 0, zz: -1, mad: 0, madPop: 0,
                 tailAmp: q * (0.8 + 0.35 * Math.sin(TAU * t / 13)), tailFreq: 0.22, tailCurl: q * 0.2 * Math.sin(TAU * t / 7.7),
                 tailQuiver: 0, flick: 0, puff: 0,
             };
@@ -492,6 +516,11 @@ window.CatMascot = window.CatMascot || (() => {
             p.earL += spring(this.sp.earL, TAU * 2.6, 0.22, dv * 1.6);
             p.earR += spring(this.sp.earR, TAU * 2.6, 0.22, -dv * 1.6);
             p.whisk += spring(this.sp.whisk, TAU * 4, 0.2, dv * 1.1);
+            // The Santa hat's tip (deg, down): it lags behind a jump and swings when the head
+            // turns sharply (a shake), then settles.
+            const rv = (p.headRot - this.prevRot) / h, dr = rv - this.prevRv;
+            this.prevRot = p.headRot; this.prevRv = rv;
+            p.hat = clamp(spring(this.sp.hat, TAU * 1.6, 0.15, -dv * 2.6 + dr * 0.55), -30, 34);
             this.pose = p;
             for (const v of this.views) v.physics(p);
         }
@@ -661,6 +690,26 @@ window.CatMascot = window.CatMascot || (() => {
     const fur = (d, width = 1.2, colour = '#cdd0de') => `<path d="${d}" stroke="${colour}" stroke-width="${width}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
     const stops = s => s.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}"${a < 1 ? ` stop-opacity="${a}"` : ''}/>`).join('');
     const ZED = 'M-3.2 -3.2 H3.2 L-3.2 3.2 H3.2';
+    // The anger mark: four bent strokes, their corners towards the middle.
+    const MAD = 'M-2 -8.5 Q-2 -2 -8.5 -2 M2 -8.5 Q2 -2 8.5 -2 M-2 8.5 Q-2 2 -8.5 2 M2 8.5 Q2 2 8.5 2';
+    // The Santa hat, in its own frame (0 0: the middle of the brim, which sits on the top of the
+    // head, tilted). The cone leans right and its tip flops over; f (deg, down) turns the tip and
+    // the pompom on it about the bend, the part near the peak half as much.
+    const HAT_AT = 'translate(0 -30.5) rotate(7)';
+    const BRIM = 'M-21 1.5 C-21.5 -4 -12 -6.5 0 -6.5 C12 -6.5 21.5 -4 21 1.5 C20.5 6 11 5.5 0 5.5 C-11 5.5 -20.5 6 -21 1.5 Z';
+    const BRIM_FUR = 'M-16 -1.6 q1.5 -1.5 3 0 M-7 -3 q1.5 -1.5 3 0 M3 -3 q1.5 -1.5 3 0 M12 -1.8 q1.5 -1.5 3 0 M-11.5 2.6 q1.4 1.3 2.8 0 M-1 3 q1.4 1.3 2.8 0 M9 2.6 q1.4 1.3 2.8 0';
+    function hatCone(f) {
+        const a = f * Math.PI / 180, B = [9, -38];
+        const turn = (x, y, k = 1) => {
+            const c = Math.cos(a * k), s = Math.sin(a * k), dx = x - B[0], dy = y - B[1];
+            return [B[0] + dx * c - dy * s, B[1] + dx * s + dy * c];
+        };
+        const P = q => `${r1(q[0])} ${r1(q[1])}`;
+        const tip = turn(20, -30);
+        const d = `M-17 -1 C-15.5 -18 -9 -37 1 -43 C${P(turn(7, -47, 0.5))} ${P(turn(18, -44))} ${P(turn(22.8, -33.5))}`
+            + ` L${P(turn(17.5, -27.8))} C${P(turn(15, -33))} 11 -34 9 -26 C12 -16 15.5 -7 17 -1 Z`;
+        return { d, tip };
+    }
     const BUTTERFLY = `<g class="cm-wing cm-wing-l"><path d="M0 -1 C-5 -11 -16 -12 -15 -3 C-14 3 -6 3 0 -1 Z" fill="#ffd166" stroke="#d9912b" stroke-width="0.9"/>
         <path d="M0 0.5 C-5 4 -11 9 -8 12 C-5 14 -1 8 0 0.5 Z" fill="#ffad5c" stroke="#d9912b" stroke-width="0.9"/><circle cx="-9" cy="-4" r="1.6" fill="#fff6dc"/></g>
       <g class="cm-wing cm-wing-r"><path d="M0 -1 C5 -11 16 -12 15 -3 C14 3 6 3 0 -1 Z" fill="#ffd166" stroke="#d9912b" stroke-width="0.9"/>
@@ -686,6 +735,8 @@ window.CatMascot = window.CatMascot || (() => {
       <linearGradient id="${id}-box" x1="0" y1="0" x2="0" y2="1">${stops([['0', '#e2ae6d'], ['1', '#c78c4c']])}</linearGradient>
       <linearGradient id="${id}-flap" x1="0" y1="0" x2="0" y2="1">${stops([['0', '#efc68f'], ['1', '#dba76a']])}</linearGradient>
       <linearGradient id="${id}-inside" x1="0" y1="0" x2="0" y2="1">${stops([['0', '#4f3219'], ['1', '#7a522d']])}</linearGradient>
+      <linearGradient id="${id}-hat" x1="0" y1="0" x2="1" y2="0.4">${stops([['0', '#f0555c'], ['0.5', '#d72b38'], ['1', '#a61b28']])}</linearGradient>
+      <radialGradient id="${id}-fluff" cx="0.45" cy="0.35" r="0.8">${stops([['0', '#ffffff'], ['0.7', '#f5f6fa'], ['1', '#dcdfe8']])}</radialGradient>
       <clipPath id="${id}-headclip"><path d="${HEAD}"/></clipPath>
       <clipPath id="${id}-body"><path d="${BODY}"/></clipPath>
       <clipPath id="${id}-haunch"><path d="${HAUNCH_R}"/></clipPath>
@@ -778,8 +829,13 @@ window.CatMascot = window.CatMascot || (() => {
                 + only(`${fur('M-42 8.5 q4 1 6.5 -1.2 M-43.5 2.5 q4 0 6.5 -2.2 M-39 14.5 q3 1 5.5 -1 M-30 22 q3 0 5 -2', 1.2)}${fur('M36 14.5 q3 1 5.5 -1 M30 22 q3 0 5 -2', 1.2, '#5a5d6b')}${face}`);
             const arm = only(`<g data-r="jump"><g data-r="arm" opacity="0"><path data-r="arm-line" fill="${INK}" stroke="${INK}" stroke-width="${2 * LINE}" stroke-linejoin="round"/>
           <path data-r="arm-fill" fill="${F.white}"/><path data-r="arm-toes" stroke="#b9bcc8" stroke-width="1.1" fill="none" stroke-linecap="round"/></g></g>`);
+            // The Santa hat (at Christmas): the cone, the pompom on its tip, the brim over its foot.
+            const hat = `<g data-r="hat" display="none" transform="${HAT_AT}">
+          <path data-r="hat-cone" fill="${colour}" stroke="${colour}" stroke-width="${width}" stroke-linejoin="round"/>${only(`<path data-r="hat-cone" fill="${U('hat')}"/>`)}
+          <g data-r="hat-pom"><circle r="5.4" fill="${colour}" stroke="${colour}" stroke-width="${width}"/>${only(`<circle r="5.4" fill="${U('fluff')}"/>${fur('M-3 -1.2 q1.2 -1.2 2.4 0 M0.4 1.8 q1.2 1.1 2.4 0', 0.9, '#c9ccd8')}`)}</g>
+          ${part([BRIM], `<path d="${BRIM}" fill="${U('fluff')}"/>${fur(BRIM_FUR, 0.95, '#cdd0dc')}`)}</g>`;
             return `<g>${tail('back')}${boxBack}<g data-r="jump"><g data-r="breathe">${sit}${loaf}</g></g>${tail('front')}
-        <g clip-path="url(#${id}-above)"><g data-r="head">${ear('l')}${ear('r')}${head}</g></g>${boxFront}${tail('over')}${arm}</g>`;
+        <g clip-path="url(#${id}-above)"><g data-r="head">${ear('l')}${ear('r')}${head}${hat}</g></g>${boxFront}${tail('over')}${arm}</g>`;
         }
 
         return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -787,6 +843,7 @@ window.CatMascot = window.CatMascot || (() => {
       <ellipse data-r="ground" cx="130" cy="180" rx="64" ry="10" fill="url(#${id}-ground)"/>
       ${cat('edge')}${cat('main')}
       <g data-r="zz" stroke="#8b90a3" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round">${[0, 1, 2].map(() => `<path d="${ZED}" opacity="0"/>`).join('')}</g>
+      <g data-r="mad" opacity="0" fill="none" stroke-linecap="round">${['#ffffff', '#e5484d'].map((c, i) => `<path d="${MAD}" stroke="${c}" stroke-width="${i ? 2.6 : 5.4}"${i ? '' : ' opacity="0.85"'}/>`).join('')}</g>
       <g data-r="bf" opacity="0">${BUTTERFLY}</g>
     </svg>`;
     }
@@ -805,7 +862,8 @@ window.CatMascot = window.CatMascot || (() => {
                 tongue: one('tongue'), blep: one('blep'), lick: one('lick'), ground: one('ground'),
                 pawL: all('paw-l'), sphL: all('sph-l'), sphR: all('sph-r'), rimPaws: all('rimpaws'),
                 arm: one('arm'), armLine: one('arm-line'), armFill: one('arm-fill'), armToes: one('arm-toes'),
-                zz: [...one('zz').children], bf: one('bf'), forms: [...svg.querySelectorAll('[data-f]')],
+                zz: [...one('zz').children], mad: one('mad'), bf: one('bf'), forms: [...svg.querySelectorAll('[data-f]')],
+                hat: all('hat'), hatCone: all('hat-cone'), hatPom: all('hat-pom'),
                 eye: { l: { clip: one('eyeclip-l'), lid: one('lid-l'), low: one('low-l') }, r: { clip: one('eyeclip-r'), lid: one('lid-r'), low: one('low-r') } },
             };
             this.cache = new Map();
@@ -877,6 +935,8 @@ window.CatMascot = window.CatMascot || (() => {
                 set(el.sphR, 'transform', `translate(0 ${r2(-4.5 * p.kneadR)})`);
             }
             this.zz(p, hx, hy);
+            this.mad(p, hx, hy);
+            this.hat(p);
             if (p.bf) {
                 set(el.bf, 'transform', `translate(${r1(p.bf.x)} ${r1(p.bf.y)}) rotate(${r1(p.bf.rot)}) scale(0.9)`);
                 set(el.bf, 'opacity', 1);
@@ -949,6 +1009,23 @@ window.CatMascot = window.CatMascot || (() => {
             set(el.armToes, 'd', `M${r1(px - 3.2)} ${r1(py - 5.6)} l-0.2 3.4 M${r1(px + 3.2)} ${r1(py - 5.6)} l0.2 3.4`);
 
         }
+        // At Christmas, the Santa hat, its tip flopping.
+        hat(p) {
+            const { el } = this;
+            this.set(el.hat, 'display', santa ? 'inline' : 'none');
+            if (!santa) return;
+            const { d, tip } = hatCone(p.hat || 0);
+            this.set(el.hatCone, 'd', d);
+            this.set(el.hatPom, 'transform', `translate(${r1(tip[0])} ${r1(tip[1])})`);
+        }
+        // Annoyed: an anger mark by the head, popping at each press.
+        mad(p, hx, hy) {
+            const m = this.el.mad;
+            if (!(p.mad > 0.02)) { this.set(m, 'opacity', 0); return; }
+            const s = (0.55 + 0.45 * smooth(p.mad)) * (1 + 0.4 * p.madPop);
+            this.set(m, 'transform', `translate(${r1(hx + 42)} ${r1(hy - 47)}) rotate(${r1(-12 * p.madPop)}) scale(${r2(s)})`);
+            this.set(m, 'opacity', r2(clamp(p.mad * 1.4)));
+        }
         // Asleep: z's rise from the head and fade.
         zz(p, hx, hy) {
             this.el.zz.forEach((z, i) => {
@@ -971,8 +1048,9 @@ window.CatMascot = window.CatMascot || (() => {
         K: '#18181e', B: '#30313b', b: '#4a4d5c', W: '#ffffff', s: '#e3e5ee', S: '#c3c7d6',
         P: '#f4a3b6', N: '#ec859d', G: '#c9d84c', g: '#93a62c', E: '#121216', r: '#f8c4d0',
         m: '#8a7380', O: '#8a3550', T: '#f19bb0', w: '#a7abbb', c: '#9fa3b5',
-        D: '#d9a163', d: '#b47b41', Q: '#efc68f', I: '#5b3a1f',
+        D: '#d9a163', d: '#b47b41', Q: '#efc68f', I: '#5b3a1f', A: '#e5484d', H: '#dc3340', h: '#a41f2d',
     };
+    const TOP = 8; // rows above the grid, for the Santa hat when the head is at the top
     const RIM = '#555a6c';
     const HEAD_PX = [
         '..........K..............K.............',
@@ -1102,6 +1180,24 @@ window.CatMascot = window.CatMascot || (() => {
     };
     const WHISKERS = [[17, 4, 'www'], [19, 7, 'www'], [17, 28, 'www'], [19, 26, 'www']];
     const ZED_PX = ['cccc', '..c.', '.c..', 'cccc'];
+    // The anger mark, and a bigger one for the pop at a press.
+    const MAD_PX = ['..A.A..', '..A.A..', 'AA...AA', '.......', 'AA...AA', '..A.A..', '..A.A..'];
+    const MAD_BIG = ['...A.A...', '...A.A...', '...A.A...', 'AAA...AAA', '.........', 'AAA...AAA', '...A.A...', '...A.A...', '...A.A...'];
+    // The Santa hat, from the head's row -4 and col 12: the brim over the inner edges of the ears,
+    // the cone leaning right, and its tip flopped over the right ear's tip to the pompom.
+    const HAT_PX = [
+        '...............KKK.',
+        '.....KKKKKKKKKKWWWK',
+        '....KHHHHHHHHHKWWsK',
+        '....KHHHhhhhhhKWssK',
+        '...KHHHHhKKKKKKsssK',
+        '...KHHHHhK.....KKK.',
+        '..KHHHHHhhK........',
+        '.KHHHHHHhhK........',
+        'KWWWWWWWWWWK.......',
+        'KsWWWWWWWWsK.......',
+        '.KKKKKKKKKK........',
+    ];
     const BF_PX = [['YY.YY', 'YYkYY', '.yky.'], ['.Y.Y.', '.YkY.', '.yky.']];
     const BF_PAL = { Y: '#ffd166', y: '#ffad5c', k: '#3b2f2f' };
 
@@ -1156,27 +1252,31 @@ window.CatMascot = window.CatMascot || (() => {
             const lift = this.F.fixed ? 0 : Math.round(p.y / S);
             this.puffed = p.puff > 0.4;
             this.shift = this.F.fixed ? 0 : Math.round(p.x / S);
-            const g = this.compose(p, k, lift);
+            const g = this.compose(p, k, lift), over = this.over;
+            // The grid's rows, and above them the TOP rows only the hat reaches.
+            const row = r => r >= 0 ? g[r] : over[r + TOP];
             const runs = {}, rim = [];
-            for (let r = 0; r < ROWS; r++) {
+            for (let r = -TOP; r < ROWS; r++) {
+                const line = row(r);
                 let c = 0;
                 while (c < COLS) {
-                    const ch = g[r][c];
+                    const ch = line[c];
                     if (!ch) { c++; continue; }
-                    let e = c; while (e + 1 < COLS && g[r][e + 1] === ch) e++;
+                    let e = c; while (e + 1 < COLS && line[e + 1] === ch) e++;
                     (runs[ch] = runs[ch] || []).push(`M${OX + c * S} ${OY + r * S}h${(e - c + 1) * S}v${S}h-${(e - c + 1) * S}z`);
                     c = e + 1;
                 }
             }
             // a one-pixel light border round the outside, shown on dark pages
-            const on = (r, c) => inGrid(r, c) && g[r][c];
-            for (let r = -1; r <= ROWS; r++) for (let c = -1; c <= COLS; c++) {
+            const on = (r, c) => r >= -TOP && r < ROWS && c >= 0 && c < COLS && row(r)[c];
+            for (let r = -TOP - 1; r <= ROWS; r++) for (let c = -1; c <= COLS; c++) {
                 if (on(r, c)) continue;
                 let near = false;
                 for (let dr = -1; dr <= 1 && !near; dr++) for (let dc = -1; dc <= 1; dc++) if (on(r + dr, c + dc)) { near = true; break; }
                 if (near) rim.push(`M${OX + c * S} ${OY + r * S}h${S}v${S}h-${S}z`);
             }
             for (const [r, c] of this.zcells) (runs.c = runs.c || []).push(`M${OX + c * S} ${OY + r * S}h${S}v${S}h-${S}z`);
+            for (const [r, c] of this.madcells) (runs.A = runs.A || []).push(`M${OX + c * S} ${OY + r * S}h${S}v${S}h-${S}z`);
             for (const key of Object.keys(this.paths)) this.paths[key].setAttribute('d', (runs[key] || []).join(''));
             this.rimPath.setAttribute('d', rim.join(''));
             this.sprite.setAttribute('transform', `translate(${this.shift * S} ${lift * S})`);
@@ -1195,6 +1295,7 @@ window.CatMascot = window.CatMascot || (() => {
         }
         compose(p, k, lift) {
             const g = blank(), f = this.form, F = this.F;
+            this.over = Array.from({ length: TOP }, () => Array(COLS).fill(null));
             const bob = p.breath < -0.35 ? 1 : 0, hy = Math.round(p.headY / S);
             const lean = clamp(Math.round(p.headRot / 7), -1, 1);
             let dy;
@@ -1227,6 +1328,12 @@ window.CatMascot = window.CatMascot || (() => {
                 if (t < 0.06 || t > 0.92) continue;
                 const r0 = Math.round(dy + 4 - 15 * t), c0 = Math.round(29 + 7 * t);
                 ZED_PX.forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== '.') this.zcells.push([r0 + r, c0 + c]); }));
+            }
+            // annoyed: the anger mark by the head (also kept apart, with no border)
+            this.madcells = [];
+            if (p.mad > 0.35) {
+                const big = p.madPop > 0.55, M = big ? MAD_BIG : MAD_PX, o = big ? 1 : 0;
+                M.forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== '.') this.madcells.push([dy + 1 - o + r, 30 - o + c + (this.F.dx || 0)]); }));
             }
             return g;
         }
@@ -1273,6 +1380,15 @@ window.CatMascot = window.CatMascot || (() => {
                 if (p.lick > 0.3) { at(15, 19, 'T'); at(16, 19, 'T'); at(17, 18, 'T'); }
             }
             if (p.blush > 0.5) { at(17, 9, 'rrr'); at(18, 23, 'rrr'); } else { at(17, 10, 'rr'); at(18, 24, 'rr'); }
+            if (santa) this.hat(g, dy, dx);
+        }
+        // The Santa hat, on the head; above the grid, it goes in the rows over it.
+        hat(g, dy, dx) {
+            HAT_PX.forEach((s, i) => [...s].forEach((ch, c) => {
+                const r = i - 4 + dy, cc = 12 + c + dx;
+                if (ch === '.' || cc < 0 || cc >= COLS || r >= ROWS || r < -TOP) return;
+                if (r >= 0) g[r][cc] = ch; else this.over[r + TOP][cc] = ch;
+            }));
         }
         // The head with its ears: flicked out by a pixel or two at the tips, or pricked in.
         ears(k) {
@@ -1391,7 +1507,7 @@ window.CatMascot = window.CatMascot || (() => {
     };
 
     const STYLE = `
-.cat-mascot { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cat-mascot { cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .cat-mascot svg { display: block; width: 100%; height: auto; aspect-ratio: ${W} / ${H}; overflow: visible; transform-origin: 50% 95%; }
 .cat-mascot .cm-rim { display: none; }
 .cat-dark .cat-mascot .cm-rim, .cat-mascot.cat-dark .cm-rim { display: inline; }
@@ -1428,9 +1544,9 @@ window.CatMascot = window.CatMascot || (() => {
         const life = new AbortController(), on = { signal: life.signal };
         let styleName = null, view = null, form = null, stateEnd = 0, nextMove = 0, lastMove = null, pending = null;
         let raf = 0, last = 0, inView = true, bf = null, pointer = null, pointerAt = -1e9;
-        let clicks = [], annoyedUntil = 0, grumbles = 0;
+        let clicks = [], annoyedUntil = 0, grumbles = 0, madLevel = 0, madPop = 0, madTimer = 0;
 
-        const drawNow = () => { const p = motion.pose; p.bf = bfAt(); view.draw(p, 0, true); };
+        const drawNow = () => { const p = motion.pose; p.bf = bfAt(); p.mad = madLevel; p.madPop = madPop; view.draw(p, 0, true); };
         function setStyle(name) {
             name = name === 'pixel' ? 'pixel' : 'vector';
             if (name === styleName) return;
@@ -1543,6 +1659,12 @@ window.CatMascot = window.CatMascot || (() => {
             motion.advance(dt);
             const p = motion.pose;
             p.bf = bfAt();
+            // The anger mark: in quickly when it is annoyed, out slowly after; a pop at each press.
+            const mad = annoyed() ? 1 : 0;
+            madLevel += (mad - madLevel) * Math.min(1, dt * (mad ? 12 : 2.5));
+            if (madLevel < 0.01) madLevel = 0;
+            madPop = Math.max(0, madPop - dt * 3.5);
+            p.mad = madLevel; p.madPop = madPop;
             view.draw(p, dt);
             run();
         }
@@ -1557,10 +1679,14 @@ window.CatMascot = window.CatMascot || (() => {
 
         // A press: a bounce (in the box, it ducks), one at a time: presses during one do not
         // start another. A sleeping cat wakes up instead, with a stretch or with a start.
-        // Pressed fast (four times within two seconds) it is annoyed: ears back, then its nose
-        // in the air, and it ignores presses (the companion says nothing new either) until four
-        // seconds after the fast ones stop. Pressed slowly, to read what it says, it never minds.
+        // Pressed fast (four times within two seconds) it is annoyed, and shows it: an anger mark
+        // pops up by its head, its ears go back, then its nose goes in the air; each press after
+        // that gets a huff and a pop of the mark. It ignores presses for anything else (the
+        // companion says one cross line, nothing new) until four seconds after the fast ones
+        // stop. Pressed slowly, to read what it says, it never minds.
+        // el gets a 'cat:annoyed' event (detail.round: 0, 1, ...) at each new grumble.
         const annoyed = () => performance.now() < annoyedUntil;
+        const grumble = round => el.dispatchEvent(new CustomEvent('cat:annoyed', { detail: { round } }));
         el.addEventListener('click', () => {
             const now = performance.now();
             clicks = clicks.filter(t => now - t < 2000).concat(now);
@@ -1568,16 +1694,25 @@ window.CatMascot = window.CatMascot || (() => {
                 if (!annoyed()) grumbles = 0;
                 annoyedUntil = now + 4000;
             }
-            if (motion.still) return;
             if (annoyed()) {
+                madPop = 1;
+                if (motion.still) {
+                    // No motion: the mark alone, until it calms down.
+                    if (!grumbles++) grumble(0);
+                    madLevel = 1; drawNow();
+                    clearTimeout(madTimer);
+                    madTimer = setTimeout(() => { madLevel = madPop = 0; drawNow(); }, annoyedUntil - now + 50);
+                    return;
+                }
                 if (!pending && form !== 'sleep' && !playing('grumpy', 'hmph', 'duck', 'stretch', 'startle')) {
                     calm('bounce');
                     motion.play(form === 'box' ? (grumbles % 2 ? 'duck' : 'grumpy') : grumbles % 2 ? 'hmph' : 'grumpy', { dir: 1 });
-                    grumbles++;
-                }
+                    grumble(grumbles++);
+                } else if (form !== 'sleep' && !playing('stretch', 'startle')) motion.play('huff');
                 run();
                 return;
             }
+            if (motion.still) return;
             if (pending) return;
             if (form === 'sleep') {
                 if (Math.random() < 0.5) { go('sit', { wake: false }); motion.play('startle'); }
@@ -1596,8 +1731,9 @@ window.CatMascot = window.CatMascot || (() => {
         for (let i = 0; i < 30; i++) motion.step(1 / 120); // the tail settles
         drawNow();
         run();
+        redraws.add(drawNow); // the Santa hat on or off
 
-        const stop = () => { life.abort(); cancelAnimationFrame(raf); raf = 0; io?.disconnect(); };
+        const stop = () => { life.abort(); cancelAnimationFrame(raf); raf = 0; io?.disconnect(); redraws.delete(drawNow); };
         // For trying it out in the console: el.catMascot.pose('box'), el.catMascot.play('groom').
         return (el.catMascot = {
             get style() { return styleName; },
@@ -1650,7 +1786,8 @@ window.CatMascot = window.CatMascot || (() => {
        CatCompanion.configure({ messages: [...] })
      A message is a string, or a function that returns one when it is said (for the time of
      day, say). messages can also be one function that returns the next message. Without
-     messages it has a few lines of its own. window.CAT_COMPANION = { ... } set before this
+     messages it has a few lines of its own. annoyedMessages: what it says when pressed too
+     fast (a list, or a function of the round, 0, 1, ...); it has its own cross lines. window.CAT_COMPANION = { ... } set before this
      script runs does the same as a first configure().
 
    And for pages that move it about:
@@ -1667,8 +1804,16 @@ window.CatCompanion = window.CatCompanion || (() => {
     const DEFAULTS = {
         enabled: true, position: 'right', offset: null, bottom: null, size: null, minWidth: 1000,
         show: 'auto', dark: 'auto', easterEgg: true, zIndex: null, label: 'Cat companion: press for a message',
-        messages: null, style: 'vector',
+        messages: null, annoyedMessages: null, style: 'vector',
     };
+    // Pressed too fast: a protest first, then it ignores you.
+    const CROSS = [
+        ["Hey! One poke at a time, please.", "Paws off! I'm not a button.", "Excuse me. I'm on my break.", "That's quite enough poking, thank you."],
+        ["Hmph. I'm ignoring you now.", "I can't hear you. I'm a cat.", "Not talking to you. For at least a minute."],
+    ];
+    // Back after a reload, or on another page of the same website (this tab, within half an
+    // hour): it is simply there again, in the pose it was in, with no slide.
+    const MEMORY = 'cat-companion', MEMORY_FOR = 30 * 60 * 1000;
     const LINES = [
         "Psst. I helped build this site... mostly by sitting on the keyboard.",
         "I'm not sleeping, I'm compiling. It's a very complex process.",
@@ -1686,6 +1831,8 @@ window.CatCompanion = window.CatCompanion || (() => {
   --cc-size: 150px; --cc-offset: 20px; --cc-bottom: 0px;
   position: fixed; right: var(--cc-offset); bottom: calc(var(--cc-bottom) + env(safe-area-inset-bottom, 0px));
   z-index: 1000; width: var(--cc-size); box-sizing: border-box;
+  /* Pressed again and again, it selects nothing: not the cat, not its words. */
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
   opacity: 0; visibility: hidden; pointer-events: none;
   transform: translateY(100%); transform-origin: 50% 100%;
   transition: transform 0.6s cubic-bezier(.34, 1.56, .64, 1), opacity 0.4s ease, visibility 0s linear 0.6s;
@@ -1695,6 +1842,8 @@ window.CatCompanion = window.CatCompanion || (() => {
 .cat-companion.cc-away { transform: translateY(120%) scale(0.5); }
 .cat-companion.visible:not(.cc-away) { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
 .cat-companion.visible:not(.cc-away) .cat-companion-cat { pointer-events: auto; }
+.cat-companion.cc-return { transform: none; transition: opacity 0.35s ease, visibility 0s linear 0.35s; }
+.cat-companion.cc-return.visible { transition: opacity 0.35s ease; }
 .cat-companion-cat { position: relative; display: block; width: 100%; outline: none; border-radius: 12px; }
 .cat-companion-cat:focus-visible { outline: 2px solid var(--cat-focus, #5b8def); outline-offset: 4px; }
 
@@ -1741,6 +1890,9 @@ window.CatCompanion = window.CatCompanion || (() => {
 }
 .cat-companion.cc-perched .cat-companion-bubble { --cc-size: var(--cc-perch-size, 120px); right: 8px; bottom: 58px; }
 .cat-companion.cc-perched .cat-companion-bubble::after { right: calc(var(--cc-size) * 0.5 + 1px); }
+/* At Christmas the words sit higher, over the Santa hat. */
+.christmas .cat-companion-bubble { bottom: calc(var(--cc-size) * 0.86); }
+.christmas .cat-companion.cc-perched .cat-companion-bubble { bottom: 78px; }
 
 @media (prefers-reduced-motion: reduce) {
   .cat-companion, .cat-companion-bubble { transition-duration: 0.01s !important; }
@@ -1764,7 +1916,7 @@ window.CatCompanion = window.CatCompanion || (() => {
     function readAttributes(el) {
         const read = {};
         for (const key of Object.keys(DEFAULTS)) {
-            if (key === 'messages' || !(key in el.dataset)) continue;
+            if (key === 'messages' || key === 'annoyedMessages' || !(key in el.dataset)) continue;
             const raw = el.dataset[key].trim();
             const kind = key === 'offset' || key === 'bottom' || key === 'size' || key === 'zIndex' || key === 'minWidth'
                 ? 'number' : typeof DEFAULTS[key];
@@ -1839,6 +1991,31 @@ window.CatCompanion = window.CatCompanion || (() => {
         return text;
     }
 
+    function crossLine(round) {
+        const own = options.annoyedMessages;
+        if (typeof own === 'function') return own(round) || '';
+        const list = Array.isArray(own) && own.length ? own : CROSS[Math.min(round, CROSS.length - 1)];
+        let line;
+        do line = list[Math.floor(Math.random() * list.length)];
+        while (line === lastMessage && list.length > 1);
+        return typeof line === 'function' ? line() : line;
+    }
+
+    function recall() {
+        try {
+            const m = JSON.parse(sessionStorage.getItem(MEMORY) || 'null');
+            return m && Date.now() - m.at < MEMORY_FOR ? m : null;
+        } catch (e) { return null; }
+    }
+    // On leaving the page: what it was doing, if it was there.
+    function remember() {
+        try {
+            const pose = cat?.catMascot?.current.pose;
+            if (visible && pose) sessionStorage.setItem(MEMORY, JSON.stringify({ pose, at: Date.now() }));
+            else sessionStorage.removeItem(MEMORY);
+        } catch (e) { /* no storage: it slides in every time */ }
+    }
+
     function hush() {
         clearTimeout(hideTimer);
         bubble?.classList.remove('visible');
@@ -1885,10 +2062,18 @@ window.CatCompanion = window.CatCompanion || (() => {
         cat.setAttribute('role', 'button');
         cat.tabIndex = 0;
         root.replaceChildren(bubble, cat);
-        window.CatMascot.mount(cat, { style: options.style });
+        const back = recall();
+        root.classList.toggle('cc-return', !!back);
+        window.CatMascot.mount(cat, { style: options.style, pose: back?.pose });
 
         // A press on the cat (it bounces, or grumbles if pressed too fast) or its bubble: the next message.
         root.addEventListener('click', pressed, on);
+        // Pressed too fast: one cross line (another if it goes on), instead of the next message.
+        cat.addEventListener('cat:annoyed', e => say(crossLine(e.detail?.round || 0)), on);
+        // A double or triple press selects nothing in the page around it either.
+        root.addEventListener('mousedown', e => { if (e.detail > 1) e.preventDefault(); }, on);
+        window.addEventListener('pagehide', remember, on);
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') remember(); }, on);
         cat.addEventListener('keydown', e => {
             if (e.key !== 'Enter' && e.key !== ' ') return;
             e.preventDefault();
@@ -1941,7 +2126,14 @@ window.CatCompanion = window.CatCompanion || (() => {
             if (started) apply();
             return api;
         },
-        show() { visible = true; root?.classList.add('visible'); cat?.catMascot?.wake(); return api; },
+        show() {
+            visible = true;
+            root?.classList.add('visible');
+            cat?.catMascot?.wake();
+            // Back quietly once; later shows (after a hide) slide in as usual.
+            if (root?.classList.contains('cc-return')) setTimeout(() => root?.classList.remove('cc-return'), 400);
+            return api;
+        },
         hide() { visible = false; hush(); root?.classList.remove('visible'); return api; },
         toggle(on = !visible) { return on ? api.show() : api.hide(); },
         say(text) { say(text); return api; },

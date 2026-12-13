@@ -43,6 +43,7 @@ Each tool has its own folder. These files are shared or used by the home page:
 | [css/main.css](css/main.css) | Shared colors and components; its "APP FORMS" section is the Syllabase / Stando form style the tool pages opt into with `<body class="app-form">` |
 | [css/styles.css](css/styles.css), [js/scripts.js](js/scripts.js) | Home page layout and behavior |
 | [js/cat-companion.js](js/cat-companion.js) | The cat companion of every website (below) |
+| [js/christmas.js](js/christmas.js) | Christmas on every website: snow, lights, the cat's Santa hat (below) |
 | [miscellaneous/](miscellaneous/) | Site assets |
 
 ### 🐈 The cat companion
@@ -75,7 +76,9 @@ loads the script:
   website's script can also switch it: `CatCompanion.configure({ style: 'pixel' })`.
 - **What it says** comes from the website's own script:
   `window.CatCompanion?.configure({ messages: [...] })`. A message can also be
-  a function, worked out when it is said.
+  a function, worked out when it is said. Pressed too fast, it gets annoyed (a
+  red anger mark, ears back) and says a cross line of its own instead; a
+  website can give its own with `annoyedMessages: [...]`.
 - **Turning it off**: leave the element out, or set `data-enabled="false"`.
 
 The top of the file lists every option and the methods pages can call (`show`,
@@ -93,11 +96,44 @@ attribute's value: `data-stando-cat="vector"` or `data-teaching-cat="vector"`
 (eriseldagoga.com's attendance and teaching pages, and `syllabase.al/egoga/`, do).
 Without a value it gets the app's own, pixel.
 
+### 🎄 Christmas
+
+[js/christmas.js](js/christmas.js) is the one copy of Christmas mode, loaded by
+every page of this website, eriseldagoga.com, Stando and Syllabase from
+`https://bredliplaku.com/js/christmas.js`. It turns itself on from **1 December
+to 5 January** every year, by the visitor's own date (on 6 January it is off), and
+a page left open over midnight turns it on or off then.
+
+- **Snow** falls, and settles on whatever has a box you can see (buttons, cards,
+  modules, fields, pictures), building up into drifts that move with them.
+- **The pointer** gathers a little heap of snow; a jerk or a shake throws it off.
+  Moving through a drift sweeps it away; moving onto a button shakes its snow off,
+  and so does a press.
+- **Lights** hang along the top of the page, and round or on any element marked
+  `data-christmas-lights` (`ring` round a round picture, `roof` along a card's top;
+  without a value it chooses by the element's shape).
+- **The cat** wears a Santa hat: [js/cat-companion.js](js/cat-companion.js) draws it
+  while `<html>` has the class `christmas`, and lifts its speech bubble over it.
+
+A page has it where it loads the script:
+
+```html
+<script defer src="https://bredliplaku.com/js/christmas.js"></script>
+```
+
+Snow never settles on `data-no-snow` elements (or inside them), on what screen
+readers skip, or on the cat. With `prefers-reduced-motion` no snow falls and the
+lights hold still; the drifts stay. On websites that embed Stando or Syllabase it
+comes with the cat: only where `data-stando-cat` or `data-teaching-cat` is set.
+To try it out of season, or turn it off on a page, use the console:
+`Christmas.start()`, `Christmas.stop()`, `Christmas.auto()`.
+
 **When changing shared code:**
 
 - Keep helper scripts before page scripts in the HTML.
 - Load page-specific styles after shared styles.
 - Update every reference when renaming a file.
 - Publish renamed files together with the HTML that loads them.
-- Other websites load [js/cat-companion.js](js/cat-companion.js): keep its name,
-  and keep its options and methods working for them.
+- Other websites load [js/cat-companion.js](js/cat-companion.js) and
+  [js/christmas.js](js/christmas.js): keep their names, and keep their options and
+  methods working for them.
