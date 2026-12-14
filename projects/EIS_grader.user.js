@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         EIS Grade Autofiller
 // @namespace    https://bredliplaku.com/
-// @version      2.4
+// @version      2.5
 // @description  Matches names/IDs (with fuzzy matching), fills grades from Excel, CSV, drag & drop or clipboard into EIS, with a preview that flags problems, protects existing grades and remembers your settings
 // @author       Bredli Plaku
 // @updateURL    https://github.com/bredliplaku/bredliplaku.github.io/raw/refs/heads/main/projects/EIS_grader.user.js
@@ -128,15 +128,9 @@
         if ($('#eis-autofill-styles').length > 0) return;
         $('head').append(`
             <style id="eis-autofill-styles">
-                #clear-grades-btn[style*="none"] + #eis-paste-grades-btn,
-                #clear-grades-btn[style*="none"] + .btn {
-                    border-top-left-radius: 4px !important;
-                    border-bottom-left-radius: 4px !important;
-                }
                 .eis-pill-btn {
                     margin-right: 5px;
                     margin-bottom: 6px;
-                    border-radius: 15px !important;
                     font-size: 12px;
                     padding: 4px 12px;
                     transition: all 0.15s ease;
@@ -153,7 +147,6 @@
                 .eis-row-empty-group {
                     display: inline-flex;
                     border: 1px solid #ccc;
-                    border-radius: 4px;
                     overflow: hidden;
                     vertical-align: middle;
                 }
@@ -226,7 +219,7 @@
     function injectHelpBanner($) {
         $('#eis-autofill-help').remove();
         var html = `
-            <div id="eis-autofill-help" class="alert alert-info" style="margin-bottom: 20px; padding: 10px 20px; border-radius: 6px; font-size: 14px; line-height: 1.5; border-left: 5px solid #31708f;">
+            <div id="eis-autofill-help" class="alert alert-info" style="margin-bottom: 20px; padding: 10px 20px; font-size: 14px; line-height: 1.5; border-left: 5px solid #31708f;">
                 <div id="eis-help-toggle" style="display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none;" title="Show or hide the instructions">
                     <strong><i class="fa fa-info-circle"></i> Grade Autofiller</strong>
                     <span style="font-size: 12px; color: #31708f;"><span id="eis-help-label"></span> <i id="eis-help-icon" class="fa"></i></span>
@@ -327,7 +320,7 @@
 
         var $modal = $(`
             <div id="eis-grade-modal" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.5); z-index: 999999; display: flex; justify-content: center; align-items: center; padding: 15px; box-sizing: border-box;">
-                <div id="eis-grade-modal-dialog" style="background: #fff; width: 960px; max-width: 96vw; max-height: 92vh; border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; overflow: hidden; position: relative;">
+                <div id="eis-grade-modal-dialog" style="background: #fff; width: 960px; max-width: 96vw; max-height: 92vh; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; overflow: hidden; position: relative;">
                     <div id="eis-grade-modal-content" style="display: flex; flex-direction: column; max-height: 92vh; overflow-y: auto;">
                     </div>
                 </div>
@@ -1348,7 +1341,7 @@
             </div>
             <div class="modal-body" style="padding: 18px 20px 10px 20px;">
                 <!-- Column Chooser Section -->
-                <div style="background-color: #fcfcfc; border: 1px solid #e3e3e3; border-radius: 6px; padding: 12px 15px; margin-bottom: 12px;">
+                <div style="background-color: #fcfcfc; border: 1px solid #e3e3e3; padding: 12px 15px; margin-bottom: 12px;">
                     <div class="row">
                         <div class="col-md-7">
                             <label style="margin-bottom: 6px; font-size: 13px; color: #333;">
@@ -1401,7 +1394,7 @@
                 </div>
 
                 <!-- Live Preview Table (problems first) -->
-                <div id="eis-preview-scroll" style="max-height: 42vh; overflow-y: auto; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 12px; background: white;">
+                <div id="eis-preview-scroll" style="max-height: 42vh; overflow-y: auto; border: 1px solid #ddd; margin-bottom: 12px; background: white;">
                     <table class="table table-condensed table-striped table-hover eis-preview-table" style="margin-bottom: 0;">
                         <thead style="background: #f5f5f5; position: sticky; top: 0; z-index: 1;">
                             <tr>
@@ -1418,7 +1411,7 @@
                 </div>
 
                 <!-- Fill Options -->
-                <div style="display: flex; gap: 16px; flex-wrap: wrap; background: #fafafa; border: 1px solid #e5e5e5; border-radius: 6px; padding: 12px 16px;">
+                <div style="display: flex; gap: 16px; flex-wrap: wrap; background: #fafafa; border: 1px solid #e5e5e5; padding: 12px 16px;">
                     <div style="flex: 1; min-width: 260px;">
                         <div style="font-weight: bold; margin-bottom: 8px; color: #333; font-size: 13px;">
                             <i class="fa fa-user-times text-warning"></i> Students on the page but not in the sheet:
@@ -1433,7 +1426,7 @@
                                     <input type="radio" name="eis_missing_opt" value="grade" ${state.missingOpt === 'grade' ? 'checked' : ''} style="margin: 0; cursor: pointer;">
                                     <span>Fill with grade:</span>
                                 </label>
-                                <input type="text" id="eis-missing-val" value="${escapeHtml(state.missingVal)}" style="width: 55px; height: 24px; padding: 2px 6px; border: 1px solid ${mvInvalid ? '#a94442' : '#ccc'}; border-radius: 4px; font-size: 12px;">
+                                <input type="text" id="eis-missing-val" value="${escapeHtml(state.missingVal)}" style="width: 55px; height: 24px; padding: 2px 6px; border: 1px solid ${mvInvalid ? '#a94442' : '#ccc'}; font-size: 12px;">
                                 ${mvInvalid ? '<span class="text-danger" style="font-size: 11px;">Enter a number</span>' : ''}
                             </div>
                         </div>

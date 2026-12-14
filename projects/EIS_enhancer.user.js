@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         EIS Enhancer
 // @namespace    https://bredliplaku.com/
-// @version      6.4
+// @version      6.5
 // @description  Automatically enhance EIS and log in with your preferred method.
 // @author       Bredli Plaku
 // @updateURL    https://github.com/bredliplaku/bredliplaku.github.io/raw/refs/heads/main/projects/EIS_enhancer.user.js
@@ -107,490 +107,54 @@
     }
 
     // ************************************************************************
-    // Google Fonts: JetBrains Mono Injection (for labels)
+    // Font Awesome 7.2.0 Injection: OFF, EIS's own icons are used.
+    // To bring it back, uncomment this block, solidifyIcons below and the two
+    // solidifyIcons() calls further down.
     // ************************************************************************
-    const jetbrainsMonoURL = "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&display=swap";
-    if (!document.querySelector(`link[href="${jetbrainsMonoURL}"]`)) {
-        const fontLink = document.createElement("link");
-        fontLink.rel = "stylesheet";
-        fontLink.href = jetbrainsMonoURL;
-        document.head.appendChild(fontLink);
-    }
-
-    // ************************************************************************
-    // Font Awesome 7.2.0 Injection
-    // ************************************************************************
-    const fontAwesomeURL = "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7/css/all.min.css";
-    const faShimsURL = "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7/css/v4-shims.min.css";
-
-    if (!document.querySelector('link[href="' + fontAwesomeURL + '"]')) {
-        const faLink = document.createElement("link");
-        faLink.rel = "stylesheet";
-        faLink.href = fontAwesomeURL;
-        document.head.appendChild(faLink);
-    }
-
-    if (!document.querySelector('link[href="' + faShimsURL + '"]')) {
-        const shimsLink = document.createElement("link");
-        shimsLink.rel = "stylesheet";
-        shimsLink.href = faShimsURL;
-        document.head.appendChild(shimsLink);
-    }
+    // const fontAwesomeURL = "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7/css/all.min.css";
+    // const faShimsURL = "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7/css/v4-shims.min.css";
+    //
+    // if (!document.querySelector('link[href="' + fontAwesomeURL + '"]')) {
+    //     const faLink = document.createElement("link");
+    //     faLink.rel = "stylesheet";
+    //     faLink.href = fontAwesomeURL;
+    //     document.head.appendChild(faLink);
+    // }
+    //
+    // if (!document.querySelector('link[href="' + faShimsURL + '"]')) {
+    //     const shimsLink = document.createElement("link");
+    //     shimsLink.rel = "stylesheet";
+    //     shimsLink.href = faShimsURL;
+    //     document.head.appendChild(shimsLink);
+    // }
 
     // ************************************************************************
-    // Custom CSS Injection
+    // Force Font Awesome 7 Icons to be Solid: OFF, goes with the block above.
     // ************************************************************************
-    const style = document.createElement('style');
-    style.textContent = `
-        @font-face {
-            font-family: 'Google Sans Text';
-            font-style: normal;
-            font-weight: 400;
-            font-display: swap;
-            src: url(https://fonts.gstatic.com/s/googlesanstext/v24/5aUu9-KzpRiLCAt4Unrc-xIKmCU5qEp2i0VBuxM.woff2) format('woff2');
-            unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-        }
-        @font-face {
-            font-family: 'Google Sans Text';
-            font-style: normal;
-            font-weight: 500;
-            font-display: swap;
-            src: url(https://fonts.gstatic.com/s/googlesanstext/v24/5aUp9-KzpRiLCAt4Unrc-xIKmCU5oLlVnmhjtjm4DZw.woff2) format('woff2');
-            unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-        }
-        @font-face {
-            font-family: 'Google Sans';
-            font-style: normal;
-            font-weight: 400;
-            font-display: block;
-            src: url(https://fonts.gstatic.com/s/googlesans/v65/4UaRrENHsxJlGDuGo1OIlJfC6mGS6vhAK1YobMu2vgCIhM907w.woff2) format('woff2');
-            unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-        }
-
-        :root {
-            --primary-color: #00458c;
-            --secondary-color: #fdb813;
-            --background-color: #f4f4f4;
-            --card-background: #ffffff;
-            --text-color: #333333;
-            --box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
-            --small-radius: 6px;
-            --grid-radius: 12px;
-        }
-
-        body, p, .btn, button, .dropdown-menu, .table > tbody > tr > td {
-            font-family: 'Google Sans Text', sans-serif !important;
-        }
-        h1, h2, h3, h4, h5, h6, .page-title, .portlet-title .caption, .npa-panel-title {
-            font-family: 'Google Sans', sans-serif !important;
-        }
-
-        .page-breadcrumb, .table-scrollable, .alert, .notifications-container, .dropdown-menu, .label {
-            border-radius: var(--small-radius) !important;
-            box-shadow: var(--box-shadow) !important;
-        }
-
-        .portlet.box {
-            border-radius: var(--small-radius) !important;
-            box-shadow: var(--box-shadow) !important;
-        }
-        .portlet.box > .portlet-title {
-            border-radius: var(--small-radius) var(--small-radius) 0 0 !important;
-        }
-        .portlet.box > .portlet-body {
-            border-radius: 0 0 var(--small-radius) var(--small-radius) !important;
-        }
-
-        .label {
-            font-family: 'JetBrains Mono', monospace !important;
-            padding: 4px 10px !important;
-            text-shadow: none !important;
-        }
-        .label-success { background-color: #E0F2F1 !important; color: #004D40 !important; }
-        .label-warning { background-color: #FFF8E1 !important; color: #E65100 !important; }
-        .label-danger { background-color: #FFEBEE !important; color: #B71C1C !important; }
-        .label-info { background-color: #E3F2FD !important; color: #0D47A1 !important; }
-
-        .header .navbar-nav {
-            display: flex !important;
-            align-items: center !important;
-            height: 46px !important;
-            margin: 0 !important;
-        }
-        .header .navbar-nav > li {
-            display: flex !important;
-            align-items: center !important;
-            height: 100% !important;
-        }
-        .header .navbar-nav > li > a {
-            display: inline-flex !important;
-            align-items: center !important;
-            height: 100% !important;
-            padding-top: 0 !important;
-            padding-bottom: 0 !important;
-        }
-        .header .navbar-nav > li.dropdown.user > .dropdown-toggle {
-            background: transparent !important;
-        }
-        .header .navbar-nav > li.dropdown.user > .dropdown-toggle .username {
-            order: 1;
-            margin: 0 10px 0 0 !important;
-            font-size: 14px !important;
-        }
-        .header .navbar-nav > li.dropdown.user > .dropdown-toggle img {
-            order: 2;
-            border-radius: 50% !important;
-            height: 30px !important;
-            width: 30px !important;
-            object-fit: cover !important;
-            float: none !important;
-            margin: 0 !important;
-        }
-        .header .navbar-nav > li.dropdown.user > .dropdown-toggle i {
-            order: 3;
-            margin-left: 8px !important;
-            margin-top: 0 !important;
-        }
-        .header .navbar-nav > li.notifications > a {
-            position: relative !important;
-        }
-        .notification-badge {
-            top: 6px !important;
-            right: 2px !important;
-        }
-        .header .navbar-nav > li.followup-header-btn > a.btn,
-        #followup-open-btn {
-            box-shadow: none !important;
-            transform: none !important;
-            border-radius: 0 !important;
-        }
-        .header .navbar-nav > li.followup-header-btn > a.btn:hover,
-        .header .navbar-nav > li.followup-header-btn > a.btn:focus,
-        .header .navbar-nav > li.followup-header-btn > a.btn:active,
-        #followup-open-btn:hover,
-        #followup-open-btn:focus,
-        #followup-open-btn:active {
-            box-shadow: none !important;
-            transform: none !important;
-        }
-
-        .page-sidebar .page-sidebar-menu > li > a {
-            padding: 15px 15px !important;
-            display: flex !important;
-            align-items: center !important;
-        }
-        .page-sidebar .page-sidebar-menu > li > a > i {
-            font-size: 20px !important;
-            margin-right: 12px !important;
-        }
-        .page-sidebar .page-sidebar-menu > li > a > .title {
-            flex-grow: 1;
-        }
-        .page-sidebar .page-sidebar-menu > li > a > .arrow {
-            margin-top: 0 !important;
-        }
-        .page-sidebar .page-sidebar-menu > li > ul.sub-menu > li > a {
-            padding: 12px 15px 12px 30px !important;
-            display: flex !important;
-            align-items: center !important;
-        }
-        .page-sidebar .page-sidebar-menu > li > ul.sub-menu > li > a > i {
-            font-size: 16px !important;
-            margin-right: 10px !important;
-        }
-
-        .btn {
-            border-radius: var(--small-radius) !important;
-            box-shadow: var(--box-shadow) !important;
-            transition: transform 0.2s ease, box-shadow 0.2s ease !important;
-        }
-        .btn.green-stripe {
-            border-left: 4px solid #35aa47 !important;
-            box-shadow: var(--box-shadow) !important;
-        }
-        .btn-group > .btn:not(:first-child) {
-            border-top-left-radius: 0 !important;
-            border-bottom-left-radius: 0 !important;
-        }
-        .btn-group > .btn:has(+ .btn) {
-            border-top-right-radius: 0 !important;
-            border-bottom-right-radius: 0 !important;
-        }
-        .btn:hover, .toggler:hover, .sidebar-toggler:hover, .more:hover {
-            transform: translateY(-1px);
-        }
-        .btn-primary:hover, .btn.blue:hover { box-shadow: 0 4px 8px rgba(0, 69, 140, 0.25) !important; }
-        .btn-success:hover, .btn.green:hover { box-shadow: 0 4px 8px rgba(76, 175, 80, 0.25) !important; }
-        .btn.yellow:hover { box-shadow: 0 4px 8px rgba(253, 184, 19, 0.25) !important; }
-        .btn.default:hover { box-shadow: 0 4px 8px rgba(150, 150, 150, 0.2) !important; }
-        .btn.dropdown-toggle:hover {
-            transform: none !important;
-            box-shadow: var(--box-shadow) !important;
-        }
-
-        .portlet-title .caption {
-            display: inline-flex !important;
-            align-items: center !important;
-            height: 100% !important;
-        }
-        .portlet-title .caption i {
-            margin-top: 0 !important;
-            margin-right: 8px !important;
-        }
-
-        .dashboard-stat {
-            position: relative;
-            overflow: hidden !important;
-            min-height: 125px !important;
-            padding-bottom: 28px !important;
-            border-radius: var(--grid-radius) !important;
-            box-shadow: var(--box-shadow) !important;
-        }
-        .dashboard-stat .details {
-            position: relative;
-            z-index: 2;
-        }
-        .dashboard-stat .details .number {
-            font-size: 28px !important;
-            line-height: 32px !important;
-        }
-        .dashboard-stat .more {
-            position: absolute !important;
-            bottom: 0 !important;
-            left: 0 !important;
-            width: 100% !important;
-            box-sizing: border-box !important;
-            border-radius: 0 0 var(--grid-radius) var(--grid-radius) !important;
-            padding: 6px 20px !important;
-        }
-        .dashboard-stat .visual {
-            opacity: 0.15 !important;
-            position: absolute !important;
-            left: 20px !important;
-            right: auto !important;
-            top: 50% !important;
-            transform: translateY(-50%) !important;
-            z-index: 1;
-            padding: 0 !important;
-        }
-        .dashboard-stat .visual i {
-            font-size: 85px !important;
-            margin: 0 !important;
-        }
-
-        /* NextIntelligence Assistant Floating Launcher & Chat Panel */
-        #npa-launcher,
-        .npa-launcher {
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            box-sizing: border-box !important;
-            width: 32px !important;
-            height: 32px !important;
-            min-width: 0 !important;
-            min-height: 0 !important;
-            padding: 0 !important;
-            color: #fff !important;
-            font-size: 16px !important;
-            line-height: 1 !important;
-            border-radius: var(--small-radius) !important;
-            box-shadow: var(--box-shadow) !important;
-            transition: transform 0.2s ease, box-shadow 0.2s ease, border-radius 0.2s ease !important;
-        }
-        /* Size and colour icons without overriding the site's open/closed visibility. */
-        #npa-launcher svg,
-        .npa-launcher svg,
-        #npa-launcher i,
-        .npa-launcher i {
-            flex: 0 0 auto !important;
-            width: 16px !important;
-            height: 16px !important;
-            margin: 0 !important;
-            color: #fff !important;
-            font-size: 16px !important;
-            line-height: 16px !important;
-            text-align: center !important;
-        }
-        #npa-launcher:hover,
-        .npa-launcher:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
-        }
-        #npa-launcher.is-open,
-        #npa-launcher.open,
-        #npa-launcher.active,
-        #npa-launcher[aria-expanded="true"],
-        body.npa-open #npa-launcher {
-            border-radius: var(--small-radius) !important;
-            box-shadow: var(--box-shadow) !important;
-        }
-
-        #npa-panel,
-        .npa-panel {
-            box-sizing: border-box !important;
-            width: 350px !important;
-            max-width: calc(100vw - 28px) !important;
-            height: 540px !important;
-            max-height: calc(100vh - 72px) !important;
-            max-height: calc(100dvh - 72px) !important;
-            bottom: 56px !important;
-            border-radius: var(--grid-radius) !important;
-            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15) !important;
-            overflow: hidden !important;
-        }
-        .npa-panel-header {
-            box-sizing: border-box !important;
-            height: 44px !important;
-            flex: 0 0 44px !important;
-            padding: 10px 14px !important;
-            color: #fff !important;
-            border-radius: var(--grid-radius) var(--grid-radius) 0 0 !important;
-            font-family: 'Google Sans', sans-serif !important;
-        }
-        .npa-panel-title {
-            color: #fff !important;
-            font-weight: 600 !important;
-        }
-        .npa-panel-body {
-            flex: 1 1 auto !important;
-            min-height: 0 !important;
-            height: calc(100% - 44px) !important;
-            border-radius: 0 0 var(--grid-radius) var(--grid-radius) !important;
-            overflow: hidden !important;
-        }
-        #npa-frame {
-            display: block !important;
-            width: 100% !important;
-            height: 100% !important;
-            border-radius: 0 0 var(--grid-radius) var(--grid-radius) !important;
-        }
-        /* Restore contrast without changing icon visibility or SVG fill/stroke modes. */
-        #npa-close,
-        .npa-close,
-        #npa-close svg,
-        .npa-close svg,
-        #npa-close i,
-        .npa-close i {
-            color: #fff !important;
-        }
-        #npa-close,
-        .npa-close {
-            border-radius: var(--small-radius) !important;
-            transition: transform 0.2s ease, background-color 0.2s ease !important;
-        }
-        #npa-close:hover,
-        .npa-close:hover {
-            transform: scale(1.05);
-        }
-
-        /* Follow-Up Sidebar Widget & Cards */
-        #followup-widget,
-        .followup-widget {
-            border-top-left-radius: var(--grid-radius) !important;
-            border-bottom-left-radius: var(--grid-radius) !important;
-            overflow: hidden !important;
-            box-shadow: -4px 0 20px rgba(0, 0, 0, 0.15) !important;
-        }
-
-        .followup-widget-header {
-            border-top-left-radius: var(--grid-radius) !important;
-        }
-        .followup-widget-header h3 {
-            font-family: 'Google Sans', sans-serif !important;
-        }
-
-        #followup-close-btn,
-        .followup-widget-close {
-            border-radius: var(--small-radius) !important;
-            transition: transform 0.2s ease, background-color 0.2s ease !important;
-        }
-        #followup-close-btn:hover,
-        .followup-widget-close:hover {
-            transform: scale(1.05);
-        }
-
-        .followup-card {
-            border-radius: var(--small-radius) !important;
-            box-shadow: var(--box-shadow) !important;
-            overflow: hidden !important;
-            transition: transform 0.2s ease, box-shadow 0.2s ease !important;
-        }
-        .followup-card:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1) !important;
-        }
-        .followup-card-header {
-            border-radius: var(--small-radius) var(--small-radius) 0 0 !important;
-        }
-        .followup-card-title {
-            font-family: 'Google Sans', sans-serif !important;
-        }
-
-        .followup-group {
-            border-radius: var(--small-radius) !important;
-            box-shadow: var(--box-shadow) !important;
-            overflow: hidden !important;
-        }
-        .followup-group-header {
-            border-radius: var(--small-radius) var(--small-radius) 0 0 !important;
-            font-family: 'Google Sans', sans-serif !important;
-        }
-        .followup-group-items {
-            border-radius: 0 0 var(--small-radius) var(--small-radius) !important;
-        }
-
-        .followup-status {
-            border-radius: var(--small-radius) !important;
-            font-family: 'JetBrains Mono', monospace !important;
-        }
-
-        .followup-message-bubble,
-        .followup-new-message,
-        .followup-chat-textarea,
-        .followup-form-control,
-        .followup-chat-send,
-        .followup-chat-back,
-        .followup-chat-back-primary {
-            border-radius: var(--small-radius) !important;
-        }
-        .followup-message-avatar {
-            border-radius: 50% !important;
-        }
-        .followup-context-menu {
-            border-radius: var(--small-radius) !important;
-            box-shadow: var(--box-shadow) !important;
-            overflow: hidden !important;
-        }
-    `;
-    document.head.appendChild(style);
-
-    // ************************************************************************
-    // Force Font Awesome 7 Icons to be Solid
-    // ************************************************************************
-    function solidifyIcons() {
-        document.querySelectorAll('i[class*="fa"]:not(.btn i):not(.header .navbar-nav i)').forEach(icon => {
-            if (icon.classList.contains('far')) {
-                icon.classList.remove('far');
-                icon.classList.add('fas');
-            }
-            if (icon.classList.contains('fa-regular')) {
-                icon.classList.remove('fa-regular');
-                icon.classList.add('fa-solid');
-            }
-            Array.from(icon.classList).forEach(cls => {
-                if (cls.endsWith('-o')) {
-                    icon.classList.remove(cls);
-                    icon.classList.add(cls.slice(0, -2));
-                    icon.classList.add('fas');
-                }
-            });
-        });
-
-        document.querySelectorAll('.header .navbar-nav i.fa-bell, .header .navbar-nav i.fa-solid.fa-bell').forEach(icon => {
-            icon.classList.remove('fas', 'fa-solid', 'fa-bell');
-            icon.classList.add('fa-regular', 'fa-bell', 'fa-bell-o');
-        });
-    }
+    // function solidifyIcons() {
+    //     document.querySelectorAll('i[class*="fa"]:not(.btn i):not(.header .navbar-nav i)').forEach(icon => {
+    //         if (icon.classList.contains('far')) {
+    //             icon.classList.remove('far');
+    //             icon.classList.add('fas');
+    //         }
+    //         if (icon.classList.contains('fa-regular')) {
+    //             icon.classList.remove('fa-regular');
+    //             icon.classList.add('fa-solid');
+    //         }
+    //         Array.from(icon.classList).forEach(cls => {
+    //             if (cls.endsWith('-o')) {
+    //                 icon.classList.remove(cls);
+    //                 icon.classList.add(cls.slice(0, -2));
+    //                 icon.classList.add('fas');
+    //             }
+    //         });
+    //     });
+    //
+    //     document.querySelectorAll('.header .navbar-nav i.fa-bell, .header .navbar-nav i.fa-solid.fa-bell').forEach(icon => {
+    //         icon.classList.remove('fas', 'fa-solid', 'fa-bell');
+    //         icon.classList.add('fa-regular', 'fa-bell', 'fa-bell-o');
+    //     });
+    // }
 
     // ************************************************************************
     // Update Page Title & Text
@@ -720,7 +284,7 @@
     // Run body text replacement immediately
     if (document.body) {
         localiseNode(document.body);
-        solidifyIcons();
+        // solidifyIcons();
     }
 
     // Use a high-level observer on documentElement to catch headers as early as possible
@@ -735,7 +299,7 @@
             }
         });
         if (shouldProcess) {
-            solidifyIcons();
+            // solidifyIcons();
             updatePageTitle(); // Tries to apply the dynamic title the exact millisecond the header drops
         }
     });
