@@ -33,9 +33,9 @@
    gets annoyed: ears back, then its nose in the air, and it ignores presses until a few
    seconds after the fast ones stop.
 
-   At Christmas it wears a Santa hat: while <html> has the class "christmas" (js/christmas.js
-   puts it there from 1 December to 5 January), on every cat, in both styles. The hat's tip
-   flops about on a spring of its own, as the ears do.
+   At Christmas it wears a Santa hat: while <html data-holiday="christmas"> (js/holidays.js
+   sets it from 1 December to 5 January), on every cat, in both styles. The hat's tip flops
+   about on a spring of its own, as the ears do.
 
    CatMascot draws the cat alone: any element with data-cat-mascot (its value "pixel" for the
    pixel style) is filled when the page loads; CatMascot.mount(el, { style }) fills one later.
@@ -45,16 +45,16 @@ window.CatMascot = window.CatMascot || (() => {
     const W = 260, H = 190, TAU = Math.PI * 2;
     let count = 0;
 
-    // The Santa hat, while <html> has the class "christmas"; cats already drawn put it on (or
-    // take it off) when that changes.
-    const festive = () => document.documentElement.classList.contains('christmas');
+    // The Santa hat, while <html data-holiday="christmas"> (js/holidays.js); cats already drawn
+    // put it on (or take it off) when that changes.
+    const festive = () => document.documentElement.dataset.holiday === 'christmas';
     let santa = festive();
     const redraws = new Set();
     new MutationObserver(() => {
         if (festive() === santa) return;
         santa = !santa;
         redraws.forEach(fn => fn());
-    }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-holiday'] });
 
     // ── Small maths ──
     const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -1891,8 +1891,8 @@ window.CatCompanion = window.CatCompanion || (() => {
 .cat-companion.cc-perched .cat-companion-bubble { --cc-size: var(--cc-perch-size, 120px); right: 8px; bottom: 58px; }
 .cat-companion.cc-perched .cat-companion-bubble::after { right: calc(var(--cc-size) * 0.5 + 1px); }
 /* At Christmas the words sit higher, over the Santa hat. */
-.christmas .cat-companion-bubble { bottom: calc(var(--cc-size) * 0.86); }
-.christmas .cat-companion.cc-perched .cat-companion-bubble { bottom: 78px; }
+[data-holiday="christmas"] .cat-companion-bubble { bottom: calc(var(--cc-size) * 0.86); }
+[data-holiday="christmas"] .cat-companion.cc-perched .cat-companion-bubble { bottom: 78px; }
 
 @media (prefers-reduced-motion: reduce) {
   .cat-companion, .cat-companion-bubble { transition-duration: 0.01s !important; }

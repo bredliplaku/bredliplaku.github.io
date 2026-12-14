@@ -1,0 +1,1092 @@
+/* Holidays: decorations that come on by themselves on their days, on every website that loads
+   this file (bredliplaku.com, eriseldagoga.com, Stando and Syllabase). Like js/cat-companion.js,
+   this is the one copy: the other websites load it from https://bredliplaku.com/js/holidays.js,
+   so a change here, or a new holiday, reaches all of them without touching their pages.
+
+   While one is on, <html data-holiday="…"> names it (js/cat-companion.js dresses the cat for
+   it). The days are the visitor's own; a page left open across midnight changes then.
+
+   Christmas, from 1 December to 5 January (on 6 January it is off):
+   • Snow falls: near flakes, which land, and far ones (smaller and fainter) that fall past.
+   • It settles on the top edge of whatever has a box you can see (a background, a border or a
+     shadow): cards, modules, buttons, fields, pictures. Only on the flat of the edge: it keeps
+     off a rounded corner and ends in a soft slope short of it. It builds up slowly into a
+     drift that moves with its element.
+   • What lies inside a card lies flat on it, under the card's snow: it has none of its own.
+     What stands up from the card (a button, a link) has.
+   • Only on what can be seen. What appears (a dialog, a module opened) starts bare, and a
+     flurry falls on it; what hides again (closed, collapsed, faded out) has its snow burst off
+     it. What was there all along (when the page opened, or scrolled to) has some already.
+     Covered for a while (a dialog over it, scrolled out of its box), it keeps its snow.
+   • It settles on the pointer too: a little heap on the arrow's tip (a hand's fingertip, the
+     top of a text cursor). Moved gently it rides along; a jerk, a shake or a sharp stop throws
+     it off the way it was going, and the pointer leaving the window drops it.
+   • The pointer knocks snow off elsewhere: moved through a drift it sweeps away what it
+     touches, moved over a button (anything up to 320 by 140) it shakes the whole drift off, and
+     a press shakes the drift off what was pressed. Knocked-off snow is heavier than a flake: it
+     drops, and lands again on whatever is below.
+   • Lights on any element marked data-holiday-decor: "ring" all round it (a round picture) or
+     "roof" standing along its top edge (a card, a banner); without a value, a ring round a
+     round element and a roof on any other. They glow and twinkle, softly.
+   • The cat wears a Santa hat.
+
+   It is all drawn on one canvas over the page, which clicks go through; the page itself is
+   drawn just as it was (its text too). While a modal <dialog> or a popover is open the canvas
+   goes over it too, in the browser's top layer. Snow never settles on or inside an element marked
+   data-no-snow, on what screen readers skip (aria-hidden, aria-busy: the loading skeletons)
+   or on the cat companion. prefers-reduced-motion: no snow falls and nothing is knocked off;
+   the drifts and the lights stay still. Printed pages have none of it.
+
+   Websites that embed Stando or Syllabase have holidays only if they ask: data-stando-holiday
+   or data-teaching-holiday on the embed script tag (the cat is a toggle of its own).
+
+   In the console: Holidays.start() (or Holidays.start('christmas')) tries one out of its days,
+   Holidays.stop() takes it away, Holidays.auto() goes back to the calendar; Holidays.current
+   names the one that is on and Holidays.state counts what it has. Loaded twice, the second
+   copy does nothing. */
+window.Holidays = window.Holidays || (() => {
+    'use strict';
+    const html = document.documentElement;
+
+    // The holidays, by the visitor's own date: the first whose day it is comes on. A new one is
+    // an entry here (its name, its days, what it does) and a function like christmas() below.
+    const HOLIDAYS = [
+        // From 1 December to 5 January.
+        { name: 'christmas', when: d => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() < 6), make: () => christmas() },
+    ];
+
+    let forced = null;   // null: by the calendar; false: none; or a holiday's name
+    let active = null;   // { name, run }
+    function check() {
+        const today = new Date();
+        const want = forced === false ? null : HOLIDAYS.find(h => (forced ? h.name === forced : h.when(today))) || null;
+        if ((active && active.name) === (want && want.name)) return;
+        if (active) { active.run.stop(); delete html.dataset.holiday; active = null; }
+        if (!want) return;
+        active = { name: want.name, run: want.make() };
+        html.dataset.holiday = want.name;
+        active.run.start();
+    }
+
+    // ── Christmas ──
+    function christmas() {
+        const TAU = Math.PI * 2;
+        const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+        const rand = (a, b) => a + Math.random() * (b - a);
+
+        const FLAKE_AREA = 12500;      // px² of window for each flake
+        const MAX_PARTS = 700;         // flakes and knocked-off snow, at most, at once
+        const COL = 3;                 // px: a drift is a row of columns this wide
+        const GAIN = 3;                // a flake leaves this much more snow than its size (a drift fills in a minute or two)
+        // How a landing flake's snow spreads over the columns round it (each sums to 1): a mound,
+        // or a flurry's thin layer.
+        const bell = (n, sd) => { const g = Array.from({ length: n }, (_, k) => Math.exp(-((k - (n >> 1)) ** 2) / (2 * sd * sd))), s = g.reduce((a, b) => a + b); return g.map(v => v / s); };
+        const SPREAD = bell(9, 1.8), SPREAD_WIDE = bell(15, 3);
+        const MAX_DRIFTS = 140;
+        const SMALL = [320, 140];      // up to this size an element is a button: moving over it shakes its snow off
+        const SETTLE = 2.5;            // s after the first snow settles: what appears until then has been snowed on already
+        const HEAP_MAX = 26;           // flakes on the pointer
+        const GRIP = 15000;            // px/s²: the pointer's snow holds on through less of a jerk than this
+        const BUDGET = 2.5;            // ms a frame for looking at the page
+        const NO_SNOW = '[data-no-snow], [aria-hidden="true"], [aria-busy="true"], #cat-companion';
+        // What stands up from a card, and so has snow of its own there: a button up to this size
+        // (not a clickable row as wide as the card).
+        const RAISED = 'button, [role="button"], a[href], summary, select, input[type="button"], input[type="submit"], input[type="reset"]';
+        const RAISED_MAX = [640, 140];
+        const BULBS = ['#ff4343', '#ffc23a', '#2fcf6a', '#3d97ff'];
+        // Where snow rests on the pointer (px from its hot spot, y down): the edge from x a to x b.
+        const SUPPORT = {
+            arrow: { a: -1, b: 11, y: x => Math.max(0, x) * 0.92 }, // the tip, and the slope down its right side
+            hand: { a: -2, b: 3, y: () => -0.5 },                   // the fingertip
+            text: { a: -4, b: 4, y: () => -8.5 },                   // the top of the beam
+            other: { a: -4, b: 4, y: () => -6 },
+        };
+
+        let running = false, life = null;
+        let canvas = null, ctx = null, printStyle = null, W = 0, H = 0, dpr = 1, resized = true;
+        let dark = false, still = false, sprites = null, themeAt = 0;
+        let parts = [], flakes = 0, grave = [], view = [], lit = [];
+        const drifts = new Map();
+        let t = 0, last = 0, raf = 0, scanning = null, nextScan = 0, scans = 0, scanEnd = 0, hurry = false, sampleQueue = [];
+        let scrollAt = 0, movedAt = -1e9, firstAt = null;
+        const cur = {
+            x: 0, y: 0, at: -1e9, evx: 0, evy: 0, vx: 0, vy: 0, pvx: 0, pvy: 0, fx: 0, fy: 0, ox: 0, oy: 0,
+            in: false, kind: 'arrow', target: null, heap: [], gift: 0,
+        };
+
+        // ── Colours ──
+        function rgba(s) {
+            let m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(s);
+            if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+            m = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(s);
+            if (m) return [m[1] * 255, m[2] * 255, m[3] * 255, m[4] === undefined ? 1 : +m[4]];
+            return null;
+        }
+        const lum = c => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+        // Light or dark: the page's own background.
+        function theme() {
+            let c = null;
+            for (const el of [document.body, html]) {
+                const k = el && rgba(getComputedStyle(el).backgroundColor);
+                if (k && k[3] > 0.5) { c = k; break; }
+            }
+            const now = c ? lum(c) < 0.45 : !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+            if (now !== dark || !sprites) { dark = now; makeSprites(); }
+        }
+
+        // ── Pictures drawn once: a flake, a snowflake crystal, each bulb and its glow ──
+        function picture(size, draw) {
+            const c = document.createElement('canvas');
+            c.width = c.height = Math.ceil(size * dpr);
+            const g = c.getContext('2d');
+            g.scale(dpr, dpr);
+            draw(g);
+            return c;
+        }
+        const lighter = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + 255 * k).toString(16).padStart(2, '0')).join('');
+        function makeSprites() {
+            // A flake: a soft disc of radius 5 in 12 px (drawn at 2.4 × its radius). On a dark
+            // page, white; on a light one, pale blue-grey, as snow looks against a bright sky (a
+            // white flake would vanish there).
+            const flake = picture(12, g => {
+                const r = g.createRadialGradient(6, 6, 0, 6, 6, 6), c = dark ? '255, 255, 255' : '158, 180, 210';
+                r.addColorStop(0, `rgba(${c}, 1)`); r.addColorStop(0.55, `rgba(${c}, 0.92)`); r.addColorStop(1, `rgba(${c}, 0)`);
+                g.fillStyle = r; g.fillRect(0, 0, 12, 12);
+            });
+            // A snowflake: six arms with two pairs of branches, 16 px.
+            const crystal = picture(16, g => {
+                g.translate(8, 8);
+                g.strokeStyle = dark ? 'rgba(255,255,255,0.95)' : 'rgba(104, 136, 178, 0.9)';
+                g.lineWidth = 1.15; g.lineCap = 'round';
+                for (let k = 0; k < 6; k++) {
+                    g.beginPath();
+                    g.moveTo(0, 0); g.lineTo(0, -6.6);
+                    g.moveTo(0, -2.8); g.lineTo(-1.8, -4.4); g.moveTo(0, -2.8); g.lineTo(1.8, -4.4);
+                    g.moveTo(0, -4.8); g.lineTo(-1.3, -6); g.moveTo(0, -4.8); g.lineTo(1.3, -6);
+                    g.stroke();
+                    g.rotate(TAU / 6);
+                }
+            });
+            // A bulb, hanging from its socket at (8, 1): glass to y 15.
+            const bulb = BULBS.map(c => picture(16, g => {
+                g.translate(8, 0);
+                const glass = g.createRadialGradient(-1.2, 8.5, 0.4, 0, 9, 6.5);
+                glass.addColorStop(0, '#ffffff'); glass.addColorStop(0.28, lighter(c, 0.45)); glass.addColorStop(1, c);
+                g.beginPath();
+                g.moveTo(-2.4, 4.6);
+                g.bezierCurveTo(-4.9, 7.6, -4.3, 13, 0, 14.6);
+                g.bezierCurveTo(4.3, 13, 4.9, 7.6, 2.4, 4.6);
+                g.closePath();
+                g.fillStyle = glass; g.fill();
+                g.lineWidth = 0.6; g.strokeStyle = 'rgba(0,0,0,0.22)'; g.stroke();
+                g.fillStyle = '#2a4a33';
+                g.beginPath();
+                if (g.roundRect) g.roundRect(-2.7, 1, 5.4, 4.2, 1); else g.rect(-2.7, 1, 5.4, 4.2);
+                g.fill();
+                g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(-1.9, 1.6, 1.1, 3);
+            }));
+            const glow = BULBS.map(c => picture(40, g => {
+                const r = g.createRadialGradient(20, 20, 0, 20, 20, 20);
+                r.addColorStop(0, c + 'cc'); r.addColorStop(0.35, c + '55'); r.addColorStop(1, c + '00');
+                g.fillStyle = r; g.fillRect(0, 0, 40, 40);
+            }));
+            sprites = { flake, crystal, bulb, glow };
+        }
+
+        // ── Flakes, and snow knocked loose ──
+        // kind 0: a near flake (it lands); 1: a far one (it falls past); 2: snow knocked off (it
+        // drops). from/until: where it came from, which it cannot land on again until then.
+        // extra: not one of the flakes always falling (a flurry, a flake for the pointer).
+        function flake(top) {
+            const far = Math.random() < 0.32;
+            const r = far ? rand(0.7, 1.3) : rand(1.1, 2.6);
+            const p = {
+                kind: far ? 1 : 0, r, x: rand(-10, W + 10), y: top ? rand(-30, -6) : rand(-10, H),
+                vx: 0, vy: 0, ph: rand(0, TAU), fr: rand(0.15, 0.45), sw: rand(6, 20) * (far ? 0.6 : 1),
+                a: 1, from: null, until: 0, aim: false, to: null, tx: 0, extra: false,
+                crystal: !far && r > 1.9 && Math.random() < 0.14, rot: rand(0, TAU), spin: rand(-0.8, 0.8),
+            };
+            p.vy = 20 + r * 11; p.px = p.x; p.py = p.y;
+            flakes++;
+            return p;
+        }
+        function lump(x, y, vx, vy, r, from) {
+            if (parts.length >= MAX_PARTS) return;
+            parts.push({ kind: 2, r: clamp(r, 0.9, 2.8), x, y, px: x, py: y, vx, vy, a: 1, from, until: t + 0.5, aim: false, to: null, crystal: false });
+        }
+        // The wind: a slow, shifting drift sideways (px/s).
+        const windAt = s => 10 * Math.sin(s / 11) + 6 * Math.sin(s / 4.7 + 1.3) + 3 * Math.sin(s / 1.9 + 0.4);
+
+        // The top corners' radii as drawn: as CSS does, all four shrink together until each side
+        // holds its two (a pill's 999px is half its height).
+        function corners(r, st) {
+            const px = v => { const s = String(v).split(' ')[0], f = parseFloat(s) || 0; return s.endsWith('%') ? f / 100 * r.width : f; };
+            const tl = px(st.borderTopLeftRadius), tr = px(st.borderTopRightRadius), bl = px(st.borderBottomLeftRadius), br = px(st.borderBottomRightRadius);
+            const f = Math.min(1, r.width / (tl + tr || 1), r.width / (bl + br || 1), r.height / (tl + bl || 1), r.height / (tr + br || 1));
+            return [tl * f, tr * f];
+        }
+
+        // ── Drifts: the snow on an element's top edge, as columns COL wide ──
+        // open, for each column: 1, snow lies there; 0, no room (something stands right on the
+        // edge: none can); 2, covered for now (a dialog over it, scrolled out of its box: the snow
+        // stays, unseen, and none lands).
+        class Drift {
+            constructor(el) {
+                this.el = el; this.n = 0; this.w = 0; this.cw = COL; this.x = 0; this.y = 0; this.py = 0;
+                this.h = new Float32Array(0); this.cap = this.h; this.open = new Uint8Array(0);
+                this.a = 0; this.b = 0; // where the flat of the edge begins and ends, px from its left
+                this.hidden = true; this.inView = false; this.blind = false; this.shake = 0; this.push = [0, 0];
+                this.small = false; this.seen = 0; this.sampled = -1e9; this.probed = -1e9; this.probeY = NaN; this.checked = -1e9;
+            }
+            // The columns, and how deep each can get: nothing over a rounded corner (the snow
+            // keeps off the curve), full depth on the flat, easing off at each end over about
+            // twice its depth, so a drift ends in a soft slope and not a cut.
+            shape(r, style) {
+                const n = Math.max(2, Math.round(r.width / COL)), cw = r.width / n;
+                const old = this.h, oldN = this.n;
+                const [rl, rr] = corners(r, style);
+                const a = rl + 1.5, b = r.width - rr - 1.5, flat = b - a;
+                const deep = clamp(2.2 + flat / 60, 3, r.height < 34 ? 5 : 7), end = Math.min(Math.max(deep * 2.4, 8), flat / 2);
+                this.n = n; this.cw = cw; this.w = r.width; this.a = a; this.b = b;
+                this.small = r.width <= SMALL[0] && r.height <= SMALL[1];
+                this.h = new Float32Array(n); this.cap = new Float32Array(n);
+                if (this.open.length !== n) this.open = new Uint8Array(n).fill(1);
+                for (let i = 0; i < n; i++) {
+                    const x = (i + 0.5) * cw, u = Math.min(x - a, b - x) / end;
+                    this.cap[i] = flat < 14 || u <= 0 ? 0 : u >= 1 ? deep : deep * Math.pow(Math.sin(u * Math.PI / 2), 1.3);
+                    if (oldN) this.h[i] = Math.min(this.cap[i], old[Math.min(oldN - 1, Math.floor(i * oldN / n))]);
+                }
+            }
+            // How deep column i can be now.
+            room(i) { return this.open[i] ? this.cap[i] : 0; }
+            // A covering, as if it had been snowing for a while.
+            dust(amount) {
+                let k = rand(0.8, 1.2);
+                for (let i = 0; i < this.n; i++) {
+                    k = clamp(k + rand(-0.09, 0.09), 0.55, 1.4);
+                    this.h[i] = Math.max(this.h[i], this.room(i) * amount * k);
+                }
+                this.relax(0, this.n - 1);
+            }
+            get snow() { let s = 0; for (let i = 0; i < this.n; i++) s += this.h[i]; return s * this.cw; }
+            // Snow does not stand steeper than about 40°: what is over that slides to the lower side.
+            relax(i0, i1) {
+                const h = this.h, step = 0.85 * this.cw;
+                i0 = Math.max(0, i0); i1 = Math.min(this.n - 2, i1);
+                for (let pass = 0; pass < 2; pass++) for (let i = i0; i <= i1; i++) {
+                    const d = h[i] - h[i + 1];
+                    if (Math.abs(d) <= step) continue;
+                    const hi = d > 0 ? i : i + 1, lo = d > 0 ? i + 1 : i;
+                    const move = Math.min((Math.abs(d) - step) / 2, Math.max(0, this.room(lo) - h[lo]));
+                    h[hi] -= move; h[lo] += move;
+                }
+            }
+            // A flake (area px²) lands at x: a small mound, or (wide, a flurry's) a thin layer over
+            // some 40 px, so that a flurry lays a covering down and not a row of spikes.
+            add(x, area, wide = false) {
+                const i = clamp(Math.floor((x - this.x) / this.cw), 0, this.n - 1);
+                const spread = wide ? SPREAD_WIDE : SPREAD, half = spread.length >> 1;
+                for (let k = -half; k <= half; k++) {
+                    const j = i + k;
+                    if (j < 0 || j >= this.n) continue;
+                    this.h[j] = Math.min(this.room(j), this.h[j] + area * spread[k + half] / this.cw);
+                }
+                this.relax(i - half - 2, i + half + 2);
+            }
+            // The snow of columns i0..i1 comes off in lumps, pushed by (vx, vy); out > 0 throws them
+            // outward from the middle too (a shake).
+            loosen(i0, i1, vx, vy, out = 0) {
+                i0 = Math.max(0, i0); i1 = Math.min(this.n - 1, i1);
+                let area = 0;
+                for (let i = i0; i <= i1; i++) if (this.open[i] === 1) area += this.h[i] * this.cw;
+                const count = Math.min(60, Math.round(area / 9)), each = area / Math.max(1, count), mid = this.x + this.w / 2;
+                for (let k = 0, tries = 0; k < count && tries < count * 4; tries++) {
+                    const i = Math.min(i1, Math.floor(rand(i0, i1 + 1)));
+                    if (this.open[i] !== 1 || this.h[i] < 0.25) continue;
+                    k++;
+                    const x = this.x + (i + 0.5) * this.cw + rand(-1, 1), y = this.y - rand(0.2, 1) * Math.max(1, this.h[i]);
+                    const side = clamp((x - mid) / (this.w / 2 || 1), -1, 1);
+                    lump(x, y, vx * rand(0.25, 0.7) + side * out * rand(25, 70) + rand(-18, 18), vy * 0.3 - rand(25, 95) * (out ? 1.3 : 1),
+                        Math.sqrt(each / Math.PI) * rand(0.8, 1.2), this);
+                }
+                for (let i = i0; i <= i1; i++) this.h[i] = 0;
+            }
+            // A shake: it jiggles for a moment, then all of it comes off.
+            shakeOff(vx, vy) {
+                if (this.shake > 0 || this.snow < 4) return;
+                this.shake = 0.13; this.push = [vx, vy];
+            }
+            // Its element hidden (closed, collapsed, gone): the snow bursts off it, all at once,
+            // in small pieces flung up and out, which then fall.
+            burst() {
+                if (!still && this.inView && !this.hidden) {
+                    let area = 0;
+                    for (let i = 0; i < this.n; i++) if (this.open[i] === 1) area += this.h[i] * this.cw;
+                    const count = Math.min(90, Math.round(area / 3)), each = area / Math.max(1, count), mid = this.x + this.w / 2;
+                    for (let k = 0, tries = 0; k < count && tries < count * 4; tries++) {
+                        const i = Math.floor(Math.random() * this.n);
+                        if (this.open[i] !== 1 || this.h[i] < 0.3) continue;
+                        k++;
+                        const x = this.x + (i + 0.5) * this.cw, y = this.y - rand(0, 1) * this.h[i];
+                        const side = clamp((x - mid) / (this.w / 2 || 1), -1, 1);
+                        lump(x, y, side * rand(40, 150) + rand(-45, 45), -rand(70, 230), Math.sqrt(each / Math.PI) * rand(0.7, 1.2), this);
+                    }
+                }
+                this.h.fill(0);
+            }
+        }
+
+        // A drift whose element went (taken out, or display: none). A page that draws a list again
+        // puts a new element in the same place, which takes the snow over; if none has by the time
+        // the page has been looked through again, it bursts.
+        function bury(d) {
+            drifts.delete(d.el);
+            if (d.snow > 2) { grave.push({ d, scan: scans }); nextScan = 0; }
+        }
+        function adopt(d, r) {
+            const g = grave.find(({ d: o }) => o.n === d.n && Math.abs(o.x - r.left) < 3 && Math.abs(o.y - r.top) < 3 && Math.abs(o.w - r.width) < 3);
+            if (!g) return false;
+            for (let i = 0; i < d.n; i++) d.h[i] = Math.min(g.d.h[i], d.room(i));
+            grave.splice(grave.indexOf(g), 1);
+            return true;
+        }
+        // A new drift. Snowed on already, if it was there all along: the page has just opened, it
+        // was scrolled to, or it is out of sight. If it has just appeared (a dialog, a module
+        // opened), it starts bare and a flurry falls on it.
+        function begin(d, r) {
+            if (firstAt === null) firstAt = t;
+            const seen = r.top >= 0 && r.top < H;
+            if (still || !seen || document.readyState !== 'complete' || t - firstAt < SETTLE || t - movedAt < 1) {
+                d.dust(rand(0.3, 0.55) * (still ? 1.6 : 1));
+            } else flurry(d);
+        }
+        // A flurry: flakes close over its top, falling a little faster than the rest, landing one
+        // after another over a second or so (and then the snow keeps building, as anywhere).
+        function flurry(d) {
+            const n = clamp(Math.round((d.b - d.a) / 14), 4, 30);
+            for (let k = 0; k < n && parts.length < MAX_PARTS; k++) {
+                const r = rand(1.5, 2.5), tx = rand(d.a + 3, d.b - 3), x = d.x + tx, y = d.y - rand(16, 50) - k * rand(3, 6);
+                parts.push({ kind: 0, extra: true, to: d, tx, r, x, y, px: x, py: y, vx: 0, vy: rand(55, 85), ph: 0, fr: 0, sw: 0,
+                    a: 0.2, from: null, until: 0, aim: false, crystal: false, rot: 0, spin: 0 });
+            }
+        }
+
+        // ── Where snow settles ──
+        // Now and then (a little each frame) the page is looked through for boxes whose top edge is
+        // in or near the window. Then each new one's edge is tried point by point: the element must
+        // be what is seen there, and above it must be only what it sits in (not text, not another
+        // box). The page changing (a click opening something, a transition ending) brings the next
+        // look sooner.
+        const SKIP = new Set(['script', 'style', 'link', 'meta', 'br', 'wbr', 'i', 'b', 'em', 'strong', 'small', 'option',
+            'optgroup', 'template', 'noscript', 'source', 'track', 'audio', 'title', 'head', 'body', 'html', 'canvas', 'label', 'p']);
+        // Boxes whatever their style. (A button is not: an icon button with no background is only
+        // its icon, and snow would float over it.)
+        const MEDIA = new Set(['select', 'textarea', 'img', 'video', 'iframe']);
+        const NOT_FIELD = new Set(['hidden', 'checkbox', 'radio', 'range', 'color', 'file', 'image']);
+        function soon() { hurry = true; nextScan = Math.min(nextScan, Math.max(performance.now() + 120, scanEnd + 350)); }
+        function startScan() {
+            scans++; hurry = false;
+            scanning = { id: scans, list: document.body ? document.body.querySelectorAll('*') : [], i: 0, found: [], gone: [],
+                back: new Map(), cov: new Map(), chain: new Map(), spent: 0 };
+        }
+        function scanStep(end) {
+            const s = scanning, from = performance.now();
+            while (s.i < s.list.length) {
+                if ((s.i & 15) === 0 && performance.now() > end) { s.spent += performance.now() - from; return; }
+                const c = candidate(s.list[s.i++], s);
+                if (c) s.found.push(c);
+            }
+            s.spent += performance.now() - from;
+            finishScan(s);
+            scanning = null;
+            // Every 1.2 s, or less often on a page that takes long to look through; at once while
+            // a drift waits to be taken over (or burst), and soon if the page changed meanwhile.
+            scanEnd = performance.now();
+            nextScan = scanEnd + (grave.length ? 0 : hurry ? 350 : Math.max(1200, s.spent * 25));
+        }
+        // An element whose top edge is in or near the window and that snow can settle on, or
+        // null. One with snow already that no longer can goes on the scan's gone list.
+        function candidate(el, s) {
+            const tag = el.localName;
+            if (SKIP.has(tag) || el instanceof SVGElement || (tag === 'input' && NOT_FIELD.has(el.type))) return null;
+            const r = el.getBoundingClientRect();
+            if (r.top < -200 || r.top > H + 400 || r.right < 0 || r.left > W) return null;
+            const had = drifts.has(el), st = judge(el, tag, r, s, had);
+            if (typeof st === 'string') { if (had) s.gone.push({ el, hidden: st === 'hidden' }); return null; }
+            return { el, r, st, area: r.width * r.height };
+        }
+        // Its computed style if snow can settle on el, or why not: 'hidden' or 'no'.
+        function judge(el, tag, r, s, had) {
+            if (r.width < 36 || r.height < 18 || r.width > W * 0.96) return 'no';
+            const small = r.width <= SMALL[0] && r.height <= SMALL[1];
+            // Not a new one under the pointer: it may only have a box while hovered.
+            if (!had && small && el.matches(':hover')) return 'no';
+            if (el.closest(NO_SNOW)) return 'no';
+            const st = getComputedStyle(el);
+            if (!shown(el, st, r, had ? 0.75 : 0.9, s.chain)) return 'hidden';
+            if (!MEDIA.has(tag) && tag !== 'input' && !isBox(el, st, s)) return 'no';
+            const [rl, rr] = corners(r, st);
+            if (r.width - rl - rr < 17) return 'no'; // round: no flat top
+            const raised = r.width <= RAISED_MAX[0] && r.height <= RAISED_MAX[1] && el.matches(RAISED);
+            if (!raised && covered(el, s)) return 'no';
+            return st;
+        }
+        // Whether el can be seen at all: not hidden, not (with what it is in) see-through, and its
+        // top edge not cut off by a box that clips what overflows it (a collapsed panel). Out of
+        // the view of a box that scrolls is not hidden: it comes back.
+        function shown(el, st, r, need, memo) {
+            if (st.visibility !== 'visible') return false;
+            const c = chain(el, memo);
+            if (c.alpha < need) return false;
+            for (const { e, x, y } of c.clips) {
+                if (e === el) continue;
+                const a = e.getBoundingClientRect();
+                if (y && (r.top < a.top - 1 || r.top > a.bottom - 2)) return false;
+                if (x && (r.right < a.left + 4 || r.left > a.right - 4)) return false;
+            }
+            return true;
+        }
+        // An element's opacity with all it is in, and the boxes round it that clip (a fixed one
+        // escapes those further out).
+        const TOP = { alpha: 1, clips: [] };
+        function chain(e, memo) {
+            if (!e || e === document.body || e === html) return TOP;
+            let c = memo?.get(e);
+            if (c) return c;
+            const st = getComputedStyle(e), up = chain(e.parentElement, memo);
+            const x = st.overflowX === 'hidden' || st.overflowX === 'clip', y = st.overflowY === 'hidden' || st.overflowY === 'clip';
+            const clips = st.position === 'fixed' ? [] : up.clips;
+            c = { alpha: up.alpha * +st.opacity, clips: x || y ? [...clips, { e, x, y }] : clips };
+            memo?.set(e, c);
+            return c;
+        }
+        // A box you can see: a shadow, a border along the top, a picture or gradient, or a
+        // background that differs from what is behind it.
+        function isBox(el, st, s) {
+            if (st.boxShadow !== 'none' || st.backgroundImage !== 'none') return true;
+            if (parseFloat(st.borderTopWidth) >= 1 && st.borderTopStyle !== 'none' && (rgba(st.borderTopColor)?.[3] ?? 0) > 0.2) return true;
+            const bg = rgba(st.backgroundColor);
+            if (!bg || bg[3] < 0.25) return false;
+            const under = backdrop(el.parentElement, s);
+            return Math.abs(lum(bg) - lum(under)) > 0.012 || [0, 1, 2].some(k => Math.abs(bg[k] - under[k]) > 12);
+        }
+        // The colour behind an element: the nearest background, going out.
+        function backdrop(el, s) {
+            const path = [];
+            let found = null;
+            for (let e = el; e; e = e.parentElement) {
+                if (s.back.has(e)) { found = s.back.get(e); break; }
+                path.push(e);
+                const c = rgba(getComputedStyle(e).backgroundColor);
+                if (c && c[3] > 0.5) { found = c; break; }
+            }
+            found = found || (dark ? [0, 0, 0, 1] : [255, 255, 255, 1]);
+            for (const e of path) s.back.set(e, found);
+            return found;
+        }
+        // Inside a card (a box of its own, not the page), an element lies flat on it, under the
+        // card's snow. (Remembered for each element on the way out: whether it is in a card.)
+        function covered(el, s) {
+            const path = [];
+            let res = false;
+            for (let e = el.parentElement; e && e !== document.body && e !== html; e = e.parentElement) {
+                if (s.cov.has(e)) { res = s.cov.get(e); break; }
+                path.push(e);
+                if (card(e, s)) { res = true; break; }
+            }
+            for (const e of path) s.cov.set(e, res);
+            return res;
+        }
+        function card(e, s) {
+            const r = e.getBoundingClientRect();
+            if (r.width < 36 || r.height < 18 || r.width > W * 0.96) return false;
+            const st = getComputedStyle(e);
+            return st.visibility === 'visible' && isBox(e, st, s);
+        }
+        // Largest first; one with the same top edge as a larger one it lies in (a card's header)
+        // leaves the snow to that one.
+        function finishScan(s) {
+            s.found.sort((a, b) => b.area - a.area);
+            const kept = [], dropped = [];
+            for (const c of s.found) {
+                const twin = kept.some(k => Math.abs(k.r.top - c.r.top) < 5
+                    && Math.min(k.r.right, c.r.right) - Math.max(k.r.left, c.r.left) > 0.6 * Math.min(k.r.width, c.r.width));
+                (twin || kept.length >= 90 ? dropped : kept).push(c);
+            }
+            for (const c of dropped) drifts.delete(c.el);
+            // Hidden: the snow bursts. No longer anything to lie on (it lost its box): it falls.
+            for (const { el, hidden } of s.gone) {
+                const d = drifts.get(el);
+                if (!d) continue;
+                if (hidden) d.burst(); else if (d.inView && !d.hidden && !still) d.loosen(0, d.n - 1, 0, 0);
+                drifts.delete(el);
+            }
+            for (const c of kept) {
+                let d = drifts.get(c.el);
+                if (!d) {
+                    d = new Drift(c.el);
+                    d.shape(c.r, c.st);
+                    d.x = c.r.left; d.y = d.py = c.r.top;
+                    drifts.set(c.el, d);
+                    sample(d, c.r);
+                    if (!adopt(d, c.r)) begin(d, c.r);
+                } else if (Math.abs(c.r.width - d.w) > 0.5) d.shape(c.r, c.st);
+                d.seen = t;
+            }
+            // Gone before this look began, and nothing took the snow over: it bursts.
+            grave = grave.filter(g => { if (g.scan >= s.id) return true; g.d.burst(); return false; });
+            // Too many: the ones longest out of the window go.
+            if (drifts.size > MAX_DRIFTS) [...drifts.values()].filter(d => !d.inView).sort((a, b) => a.seen - b.seen)
+                .slice(0, drifts.size - MAX_DRIFTS).forEach(d => drifts.delete(d.el));
+            lit = [...document.querySelectorAll('[data-holiday-decor]')].map(el => {
+                const st = getComputedStyle(el), r = el.getBoundingClientRect();
+                const [rl, rr] = corners(r, st);
+                // Round: a circle, its corners half its width and height.
+                const round = r.width > 0 && rl >= Math.min(r.width, r.height) * 0.45 && Math.abs(r.width - r.height) < r.width * 0.1;
+                const how = el.dataset.holidayDecor;
+                return { el, ring: how === 'ring' || (how !== 'roof' && round), rl, rr, seen: true, probed: -1e9 };
+            });
+        }
+        // What is at (x, y) on el's top edge: 1, the edge (snow can lie); 0, something standing
+        // right on it; 2, something over it for now (a dialog, a menu; scrolled out of its box);
+        // -1, out of the window (not known).
+        function clear(el, x, y) {
+            if (y < 0 || y >= H) return -1;
+            if (x < 0 || x >= W) return 1;
+            const on = document.elementFromPoint(x, y + 1.5);
+            if (!on || !(on === el || el.contains(on))) return 2;
+            if (y < 7) return 1;
+            const above = document.elementFromPoint(x, y - 6);
+            return !above || above.contains(el) || !solid(above, x, y - 6) ? 1 : 0;
+        }
+        // Whether anything of e can be seen at (x, y), e being what is there: its box, or its own
+        // text. (Not a wrapper you cannot see, such as a row of tabs reaching down past them.)
+        const range = document.createRange();
+        function solid(e, x, y) {
+            if (e instanceof SVGElement || MEDIA.has(e.localName) || /^(input|button|canvas)$/.test(e.localName)) return true;
+            if (isBox(e, getComputedStyle(e), { back: new Map() })) return true;
+            for (const n of e.childNodes) {
+                if (n.nodeType !== 3 || !n.data.trim()) continue;
+                range.selectNodeContents(n);
+                for (const q of range.getClientRects()) if (x > q.left - 3 && x < q.right + 3 && y > q.top - 3 && y < q.bottom + 3) return true;
+            }
+            return false;
+        }
+        // Every column's state, tried every 15 px or so. Where there is no room, the snow goes.
+        function sample(d, r = d.el.getBoundingClientRect()) {
+            const step = Math.max(1, Math.round(15 / d.cw));
+            d.blind = false;
+            for (let i = 0; i < d.n; i += step) {
+                const k = Math.min(d.n - 1, i + (step >> 1));
+                let v = d.cap[k] > 0 ? clear(d.el, r.left + (k + 0.5) * d.cw, r.top) : 1;
+                if (v < 0) { v = 1; d.blind = true; }
+                for (let j = i; j < Math.min(d.n, i + step); j++) d.open[j] = v;
+            }
+            for (let i = 0; i < d.n; i++) if (!d.open[i]) d.h[i] = 0;
+            d.sampled = t;
+            probe(d);
+        }
+        // Quick: is the middle of the drift still to be seen (a dialog may have opened over it, or
+        // closed)? If that changed, its columns are tried again.
+        function probe(d) {
+            let a = -1, b = -1;
+            for (let i = 0; i < d.n; i++) if (d.open[i] && d.cap[i] > 0) { if (a < 0) a = i; b = i; }
+            d.probed = t; d.probeY = d.y;
+            if (a < 0) { d.hidden = true; return; }
+            const i = (a + b) >> 1, x = d.x + (i + 0.5) * d.cw, y = d.y + 1.5;
+            if (x < 0 || x >= W || y < 0 || y >= H) { d.hidden = false; return; }
+            const on = document.elementFromPoint(x, y);
+            const was = d.hidden;
+            d.hidden = !on || !(on === d.el || d.el.contains(on));
+            if (!d.hidden && (was || d.open[i] === 2) && t - d.sampled > 0.2 && !sampleQueue.includes(d)) sampleQueue.push(d);
+        }
+
+        // Each frame: where every drift is now, whether its element is still to be seen, and
+        // which drifts are in the window.
+        function track(end) {
+            view = [];
+            let probes = 0;
+            const memo = new Map();
+            for (const d of drifts.values()) {
+                if (!d.el.isConnected) { bury(d); continue; }
+                const r = d.el.getBoundingClientRect();
+                if (!r.width || !r.height) { bury(d); continue; }
+                d.py = d.y; d.x = r.left; d.y = r.top;
+                if (Math.abs(r.width - d.w) > 0.5) d.shape(r, getComputedStyle(d.el));
+                d.inView = r.top > -12 && r.top < H + 12 && r.right > 0 && r.left < W;
+                // Hidden (closed, collapsed, fading out): the snow bursts off. Looked at often
+                // while in the window, seldom while out of it.
+                if (t >= d.checked + (d.inView ? 0.07 : 0.6)) {
+                    d.checked = t;
+                    if (!shown(d.el, getComputedStyle(d.el), r, 0.75, memo)) { d.burst(); drifts.delete(d.el); continue; }
+                }
+                if (!d.inView) continue;
+                // Come into the window with columns not yet tried: try them now.
+                if (d.blind && r.top >= 0 && r.top < H && !sampleQueue.includes(d)) { d.blind = false; sampleQueue.push(d); }
+                // Moved (a scroll), or not looked at for a while: look again.
+                if ((Math.abs(d.y - d.probeY) > 0.5 || t - d.probed > 0.3) && probes < 14) { probe(d); probes++; }
+                if (t - d.sampled > 3 && !sampleQueue.includes(d)) sampleQueue.push(d);
+                view.push(d);
+            }
+            while (sampleQueue.length && performance.now() < end) {
+                const d = sampleQueue.shift();
+                if (drifts.get(d.el) === d && d.inView) sample(d);
+            }
+        }
+
+        // ── The pointer ──
+        function cursorKind(el) {
+            if (!(el instanceof Element)) return 'arrow';
+            const c = getComputedStyle(el).cursor;
+            if (c === 'pointer') return 'hand';
+            if (c === 'text' || c === 'vertical-text') return 'text';
+            if (c === 'none') return 'none';
+            if (c === 'auto') {
+                if (el.isContentEditable || el.localName === 'textarea' || (el.localName === 'input' && !NOT_FIELD.has(el.type))) return 'text';
+                return el.closest('a[href]') ? 'hand' : 'arrow';
+            }
+            return c === 'default' ? 'arrow' : 'other';
+        }
+        function onMove(e) {
+            if (e.pointerType === 'touch') return;
+            const dt = (e.timeStamp - cur.at) / 1000;
+            if (dt > 0 && dt < 0.1) {
+                const k = Math.min(1, dt / 0.03);
+                cur.evx += ((e.clientX - cur.x) / dt - cur.evx) * k;
+                cur.evy += ((e.clientY - cur.y) / dt - cur.evy) * k;
+            } else { cur.evx = cur.evy = 0; }
+            if (!cur.in) { cur.fx = cur.ox = e.clientX; cur.fy = cur.oy = e.clientY; }
+            cur.x = e.clientX; cur.y = e.clientY; cur.at = e.timeStamp; cur.in = true;
+            if (e.target !== cur.target) {
+                cur.target = e.target;
+                const kind = cursorKind(e.target);
+                // A new shape (a hand over a link): what was on the old one falls off.
+                if (kind !== cur.kind) { dropHeap(0.4); cur.kind = kind; }
+            }
+        }
+        function onLeave(e) { if (!e.relatedTarget) { dropHeap(1); cur.in = false; cur.target = null; } }
+        // A press shakes the drift off what was pressed (the innermost one it is in).
+        function onPress(e) {
+            if (still) return;
+            let best = null;
+            for (const d of view) if (!d.hidden && d.el.contains(e.target) && (!best || best.el.contains(d.el))) best = d;
+            best?.shakeOff(0, 0);
+        }
+
+        // The highest place a flake of radius r can rest at x on the pointer (on its edge, or on
+        // snow already there, if it would not roll off), from the hot spot; Infinity: nowhere.
+        function restOn(list, x, r) {
+            const s = SUPPORT[cur.kind] || SUPPORT.other;
+            let y = x >= s.a && x <= s.b ? s.y(x) - r : Infinity;
+            for (const q of list) {
+                const d = Math.abs(q.dx - x), rr = q.r + r;
+                if (d < 0.8 * rr) y = Math.min(y, q.dy - Math.sqrt(rr * rr - d * d));
+            }
+            return y;
+        }
+        function release(q, vx, vy) {
+            lump(cur.x + q.dx, cur.y + q.dy, vx * rand(0.8, 1.05) + rand(-22, 22), vy * rand(0.8, 1.05) - rand(10, 45), q.r, cur);
+        }
+        function dropHeap(k) {
+            for (const q of cur.heap) release(q, cur.vx * k, cur.vy * k);
+            cur.heap = [];
+        }
+        // Snow that lay on snow that went falls too.
+        function resettle() {
+            const keep = [];
+            for (const q of cur.heap.filter(q => !q.off).sort((a, b) => b.dy - a.dy)) {
+                const rest = restOn(keep, q.dx, q.r);
+                if (rest !== Infinity && Math.abs(rest - q.dy) < 1.5) keep.push(q); else q.off = true;
+            }
+            for (const q of cur.heap) if (q.off) release(q, cur.pvx, cur.pvy);
+            cur.heap = keep;
+        }
+        function pointer(dt, now) {
+            const c = cur;
+            c.ox = c.fx; c.oy = c.fy; c.fx = c.x; c.fy = c.y;
+            // Its velocity (none once it stops sending moves), smoothed over about 40 ms, and how
+            // sharply that changed.
+            const live = now - c.at < 45, k = Math.min(1, dt / 0.04);
+            c.pvx = c.vx; c.pvy = c.vy;
+            c.vx += ((live ? c.evx : 0) - c.vx) * k;
+            c.vy += ((live ? c.evy : 0) - c.vy) * k;
+            const acc = Math.hypot(c.vx - c.pvx, c.vy - c.pvy) / dt, speed = Math.hypot(c.vx, c.vy);
+            if (!c.in) return;
+            // A jerk throws the heap off (the top first: it holds on less), and so does a fast
+            // rush of air.
+            if (c.heap.length && (acc > GRIP * 0.55 || speed > 2600)) {
+                let lost = false;
+                for (const q of c.heap) {
+                    const grip = GRIP * (1 - 0.4 * clamp(-q.dy / 14));
+                    if (acc > grip * rand(0.85, 1.4) || (speed > 2600 && Math.random() < 0.12)) { q.off = true; lost = true; }
+                }
+                if (lost) resettle();
+            }
+            const moved = c.fx !== c.ox || c.fy !== c.oy;
+            if (!moved) return;
+            // Its breath: flakes close by are pushed aside.
+            if (speed > 150) for (const p of parts) {
+                if (p.kind === 1) continue;
+                const dx = p.x - c.fx, dy = p.y - c.fy, d2 = dx * dx + dy * dy;
+                if (d2 < 2600) { const f = (1 - Math.sqrt(d2) / 51) * dt * 5; p.vx += c.vx * f * 0.45; p.vy += c.vy * f * 0.25; }
+            }
+            // Over a button: its snow shakes off. Through a drift: what it touches comes off.
+            for (const d of view) {
+                if (d.hidden || d.shake > 0) continue;
+                if (d.small && c.target && d.el.contains(c.target)) { d.shakeOff(c.vx, c.vy); continue; }
+                brush(d, c.ox, c.oy, c.fx, c.fy);
+            }
+        }
+        // The arrow's body, from its tip down and to the right (about 12 by 18), moved from
+        // (x0, y0) to (x1, y1): the drift's columns it went through lose their snow.
+        function brush(d, x0, y0, x1, y1) {
+            if (Math.max(y0, y1) + 18 < d.y - 9 || Math.min(y0, y1) - 2 > d.y + 2) return;
+            if (Math.max(x0, x1) + 12 < d.x || Math.min(x0, x1) - 3 > d.x + d.w) return;
+            const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 5));
+            let lo = Infinity, hi = -1;
+            for (let s = 0; s <= steps; s++) {
+                const px = x0 + (x1 - x0) * s / steps, py = y0 + (y1 - y0) * s / steps;
+                const a = Math.max(0, Math.floor((px - 3 - d.x) / d.cw)), b = Math.min(d.n - 1, Math.floor((px + 12 - d.x) / d.cw));
+                for (let i = a; i <= b; i++) {
+                    if (d.open[i] !== 1 || d.h[i] < 0.25) continue;
+                    const top = d.y - d.h[i], ox = d.x + (i + 0.5) * d.cw - px;
+                    if (py + Math.max(0, ox) * 0.92 - 2 <= d.y && py + 18 >= top) { lo = Math.min(lo, i); hi = Math.max(hi, i); }
+                }
+            }
+            if (hi >= 0) d.loosen(lo, hi, cur.vx, cur.vy);
+        }
+
+        // ── Falling ──
+        function fall(dt) {
+            const wind = windAt(t), target = clamp(Math.round(W * H / FLAKE_AREA), 25, 150);
+            // Now and then a flake comes down where the pointer is, so its heap grows.
+            if (cur.in && cur.kind !== 'none' && t > cur.gift && cur.heap.length < HEAP_MAX - 4 && cur.fy > 50 && parts.length < MAX_PARTS) {
+                const p = flake(true);
+                flakes--;
+                p.kind = 0; p.r = rand(1.5, 2.4); p.crystal = false; p.aim = true; p.extra = true; p.a = 0;
+                p.x = p.px = cur.fx + rand(-50, 50); p.y = p.py = Math.max(-8, cur.fy - rand(140, 260));
+                parts.push(p);
+                cur.gift = t + rand(1.3, 2.6);
+            }
+            for (let n = parts.length - 1; n >= 0; n--) {
+                const p = parts[n];
+                p.px = p.x; p.py = p.y;
+                if (p.kind === 2) {
+                    p.vy = Math.min(p.vy + 900 * dt, 200 + 18 * p.r);
+                    p.vx += (wind * 0.3 - p.vx) * Math.min(1, dt * 1.4);
+                } else if (p.to) {
+                    // A flurry's flake: down onto what it fell for, keeping over it as it moves.
+                    if (!drifts.has(p.to.el)) p.to = null;
+                    else {
+                        p.vy += ((20 + p.r * 11) * 1.7 - p.vy) * Math.min(1, dt * 2.5);
+                        p.vx += (clamp((p.to.x + p.tx - p.x) * 5, -120, 120) - p.vx) * Math.min(1, dt * 8);
+                    }
+                } else {
+                    p.ph += p.fr * TAU * dt;
+                    const sway = p.sw * Math.sin(p.ph);
+                    p.vy += (20 + p.r * 11 - p.vy) * Math.min(1, dt * 2.5);
+                    p.vx += (wind * (p.kind ? 0.55 : 1) + sway - p.vx) * Math.min(1, dt * 1.2);
+                    if (p.aim && cur.in) {
+                        const dy = cur.fy - p.y;
+                        if (dy > 0 && dy < 420) p.vx += (clamp((cur.fx + 3 - p.x) * 2.2, -80, 80) + sway * 0.3 - p.vx) * Math.min(1, dt * 3);
+                    }
+                    if (p.crystal) p.rot += p.spin * dt;
+                }
+                p.x += p.vx * dt; p.y += p.vy * dt;
+                if (p.a < 1) p.a = Math.min(1, p.a + dt * 2.5);
+                if ((p.kind !== 1 && land(p)) || p.y > H + 14 || (p.kind === 2 && (p.x < -24 || p.x > W + 24))) {
+                    if (p.kind !== 2 && !p.extra) flakes--;
+                    parts[n] = parts[parts.length - 1]; parts.pop();
+                    continue;
+                }
+                if (p.kind !== 2) { if (p.x < -14) p.x += W + 28; else if (p.x > W + 14) p.x -= W + 28; }
+            }
+            for (let k = 0; flakes < target && k < 4 && parts.length < MAX_PARTS; k++) parts.push(flake(true));
+        }
+        // Whether p lands this frame: on the pointer, or on a drift it fell onto (or that came up
+        // to meet it, scrolling).
+        function land(p) {
+            const c = cur;
+            if (c.in && c.kind !== 'none' && c.heap.length < HEAP_MAX && !(p.from === c && t < p.until)) {
+                const rx = p.x - c.fx;
+                if (rx > -14 && rx < 20 && p.y > c.fy - 40 && p.y < c.fy + 30) {
+                    const rest = restOn(c.heap, rx, p.r);
+                    if (rest > -18 && rest !== Infinity && p.py - c.oy <= rest + 0.5 && p.y - c.fy >= rest - 0.5) {
+                        c.heap.push({ dx: rx, dy: rest, r: p.r });
+                        return true;
+                    }
+                }
+            }
+            // A flurry's flake lands only on what it fell for (not on the card that button is in).
+            for (const d of p.to ? [p.to] : view) {
+                if (d.hidden || p.x < d.x || p.x >= d.x + d.w || (p.from === d && t < p.until)) continue;
+                const i = Math.floor((p.x - d.x) / d.cw);
+                if (d.open[i] !== 1 || d.cap[i] <= 0) continue;
+                const lie = -d.h[i];
+                if (p.py <= d.py + lie + 0.5 && p.y >= d.y + lie) { d.add(p.x, Math.PI * p.r * p.r * (p.kind === 2 ? 1 : GAIN), !!p.to); return true; }
+            }
+            return false;
+        }
+
+        // ── Drawing ──
+        // Lights on the marked elements: round them, or standing along the top edge. Only where
+        // the element can be seen.
+        function lights() {
+            for (const L of lit) {
+                const r = L.el.getBoundingClientRect();
+                if (!r.width || r.bottom < -30 || r.top > H + 30) continue;
+                if (t - L.probed > 0.3) {
+                    L.probed = t;
+                    const x = (r.left + r.right) / 2, y = L.ring ? (r.top + r.bottom) / 2 : r.top + 2;
+                    const on = x > 0 && x < W && y > 0 && y < H ? document.elementFromPoint(x, y) : L.el;
+                    L.seen = !!on && (on === L.el || L.el.contains(on)) && shown(L.el, getComputedStyle(L.el), r, 0.75);
+                }
+                if (!L.seen) continue;
+                let j = 100 + lit.indexOf(L) * 40;
+                if (L.ring) {
+                    const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, R = Math.max(r.width, r.height) / 2 + 7;
+                    const n = clamp(Math.round(TAU * R / 24), 10, 30);
+                    ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); wire();
+                    for (let k = 0; k < n; k++) {
+                        const a = k / n * TAU - Math.PI / 2;
+                        bulb(cx + R * Math.cos(a), cy + R * Math.sin(a), a - Math.PI / 2 + (k % 2 ? 0.14 : -0.14), j++);
+                    }
+                } else {
+                    const x0 = r.left + Math.max(10, L.rl * 0.75), x1 = r.right - Math.max(10, L.rr * 0.75), y = r.top - 0.5;
+                    if (x1 - x0 < 30) continue;
+                    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); wire();
+                    const n = Math.max(2, Math.round((x1 - x0) / 30));
+                    for (let k = 0; k <= n; k++) bulb(x0 + (x1 - x0) * k / n, y + 1, Math.PI + (k % 2 ? 0.2 : -0.2), j++);
+                }
+            }
+        }
+        function wire() {
+            ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+            ctx.strokeStyle = dark ? 'rgba(70, 102, 78, 0.9)' : 'rgba(30, 62, 40, 0.85)';
+            ctx.stroke();
+        }
+        // A bulb at (x, y), its socket there, turned by a (0: hanging straight down). Each twinkles
+        // in its own time, and a slow wave runs along the string.
+        function bulb(x, y, a, i) {
+            const c = i % BULBS.length;
+            const b = still ? 0.9 : clamp(0.62 + 0.3 * Math.sin(t * (0.8 + (i * 0.37) % 0.9) + i * 2.1) + 0.14 * Math.sin(t * 1.3 - i * 0.55), 0.2, 1);
+            const cos = Math.cos(a), sin = Math.sin(a);
+            ctx.setTransform(dpr * cos, dpr * sin, -dpr * sin, dpr * cos, dpr * x, dpr * y);
+            ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
+            ctx.globalAlpha = b * (dark ? 0.8 : 0.42);
+            ctx.drawImage(sprites.glow[c], -20, -10, 40, 40);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = 0.5 + 0.5 * b;
+            ctx.drawImage(sprites.bulb[c], -8, -1, 16, 16);
+            ctx.globalAlpha = 1;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        function drawDrifts() {
+            const fill = new Path2D(), edge = new Path2D();
+            for (const d of view) {
+                if (d.hidden) continue;
+                const j = d.shake > 0 ? 1.3 * Math.sin(t * 95) : 0, cw = d.cw, F = d.y;
+                const X = i => d.x + (i + 0.5) * cw + j, Y = i => F - d.h[i];
+                const has = i => d.open[i] === 1 && d.h[i] >= 0.2;
+                for (let a = 0; a < d.n; a++) {
+                    if (!has(a)) continue;
+                    let b = a;
+                    while (b + 1 < d.n && has(b + 1)) b++;
+                    // The top, smoothed through the columns' midpoints, each end easing down to the
+                    // edge over a foot about twice as long as the snow there is deep (not past the
+                    // flat of the edge, nor into a column snow cannot be on); then straight back
+                    // along the edge.
+                    const foot = (i, dir) => {
+                        const k = i + dir, want = Math.max(cw / 2, 2.2 * d.h[i]);
+                        if (k >= 0 && k < d.n && d.open[k] !== 1) return cw / 2;
+                        const room = dir < 0 ? X(i) - j - (d.x + d.a) : d.x + d.b - (X(i) - j);
+                        return Math.max(cw / 2, Math.min(want, room));
+                    };
+                    const x0 = X(a) - foot(a, -1), x1 = X(b) + foot(b, 1);
+                    // Each end leaves the edge level, rises, and rounds over into the top.
+                    const wa = X(a) - x0, wb = x1 - X(b);
+                    const top = p => {
+                        p.moveTo(x0, F);
+                        p.bezierCurveTo(x0 + wa * 0.3, F, x0 + wa * 0.3, Y(a), X(a), Y(a));
+                        for (let i = a; i < b; i++) p.quadraticCurveTo(X(i), Y(i), (X(i) + X(i + 1)) / 2, (Y(i) + Y(i + 1)) / 2);
+                        p.lineTo(X(b), Y(b));
+                        p.bezierCurveTo(x1 - wb * 0.3, Y(b), x1 - wb * 0.3, F, x1, F);
+                    };
+                    top(fill); top(edge);
+                    fill.closePath();
+                    a = b;
+                }
+            }
+            ctx.lineJoin = 'round';
+            if (dark) {
+                ctx.fillStyle = '#eef3fa'; ctx.fill(fill);
+                ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)'; ctx.stroke(edge);
+                return;
+            }
+            // On a light page snow in shade: blue-white (white would not show on a white card),
+            // with a white crest just under its edge, and a firmer edge.
+            ctx.fillStyle = '#d5e1f0'; ctx.fill(fill);
+            ctx.save();
+            ctx.clip(fill); ctx.translate(0, 1.5);
+            ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; ctx.stroke(edge);
+            ctx.restore();
+            ctx.lineWidth = 1.1; ctx.strokeStyle = 'rgba(104, 132, 172, 0.9)'; ctx.stroke(edge);
+        }
+        function drawParts() {
+            const { flake: img, crystal } = sprites;
+            for (const p of parts) {
+                ctx.globalAlpha = p.a * (p.kind === 1 ? (dark ? 0.45 : 0.55) : 0.95);
+                if (p.crystal) {
+                    const s = p.r * 4.2, cos = Math.cos(p.rot), sin = Math.sin(p.rot);
+                    ctx.setTransform(dpr * cos, dpr * sin, -dpr * sin, dpr * cos, dpr * p.x, dpr * p.y);
+                    ctx.drawImage(crystal, -s / 2, -s / 2, s, s);
+                    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                } else {
+                    const s = p.r * 2.4;
+                    ctx.drawImage(img, p.x - s / 2, p.y - s / 2, s, s);
+                }
+            }
+            ctx.globalAlpha = 1;
+        }
+        // The pointer's heap: its outline round all of it first, then the snow over that, so it
+        // reads as one lump.
+        function drawHeap() {
+            if (!cur.in || !cur.heap.length) return;
+            const at = (q, grow) => { ctx.moveTo(cur.x + q.dx + q.r + grow, cur.y + q.dy); ctx.arc(cur.x + q.dx, cur.y + q.dy, q.r + grow, 0, TAU); };
+            ctx.beginPath(); for (const q of cur.heap) at(q, 1.2);
+            ctx.fillStyle = dark ? 'rgba(255,255,255,0.35)' : 'rgba(98, 126, 164, 0.7)'; ctx.fill();
+            ctx.beginPath(); for (const q of cur.heap) at(q, 0.35);
+            ctx.fillStyle = dark ? '#f4f8fd' : '#ffffff'; ctx.fill();
+        }
+        function draw() {
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, W, H);
+            drawDrifts();
+            lights();
+            drawParts();
+            drawHeap();
+        }
+
+        // ── Frames ──
+        function size() {
+            const r = canvas.getBoundingClientRect();
+            const ratio = Math.min(2, window.devicePixelRatio || 1);
+            if (r.width === W && r.height === H && ratio === dpr) return;
+            const sharper = ratio !== dpr;
+            W = r.width; H = r.height; dpr = ratio;
+            canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+            if (sharper) makeSprites();
+        }
+        function frame(now) {
+            raf = 0;
+            if (!running) return;
+            const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+            last = now; t += dt;
+            const end = now + BUDGET;
+            if (!canvas.isConnected) html.append(canvas);
+            if (resized) { resized = false; size(); }
+            if (now > themeAt) { theme(); themeAt = now + 1000; }
+            track(end);
+            if (!scanning && now >= nextScan) startScan();
+            if (scanning) scanStep(end);
+            for (const d of view) if (d.shake > 0 && (d.shake -= dt) <= 0) d.loosen(0, d.n - 1, d.push[0], d.push[1], 1);
+            if (!still) { pointer(dt, now); fall(dt); }
+            draw();
+            raf = requestAnimationFrame(frame);
+        }
+
+        // A modal dialog or a popover is drawn over everything else, in the browser's top layer:
+        // while one is open the canvas goes up there too, after it, so the snow stays in front.
+        function layer() {
+            if (!canvas || !canvas.showPopover) return;
+            let up;
+            try { up = !!document.querySelector('dialog:modal, :popover-open:not(.holiday-canvas)'); } catch { return; }
+            if (canvas.matches(':popover-open')) canvas.hidePopover();
+            if (up) { canvas.popover = 'manual'; canvas.showPopover(); } else canvas.removeAttribute('popover');
+        }
+        function build() {
+            if (canvas || !running) return;
+            canvas = document.createElement('canvas');
+            canvas.className = 'holiday-canvas';
+            canvas.setAttribute('aria-hidden', 'true');
+            canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2147483000;'
+                + 'margin:0;border:0;padding:0;background:transparent;overflow:visible;';
+            printStyle = document.createElement('style');
+            printStyle.textContent = '@media print { .holiday-canvas { display: none !important; } }';
+            document.head.append(printStyle);
+            html.append(canvas);
+            ctx = canvas.getContext('2d');
+            const on = { signal: life.signal, passive: true, capture: true };
+            window.addEventListener('resize', () => { resized = true; movedAt = t; soon(); }, on);
+            // Any scroll (the page's, or a box's): what comes into sight was there all along.
+            document.addEventListener('scroll', () => {
+                movedAt = t;
+                // A long way scrolled: look for new places to settle sooner.
+                const y = window.scrollY;
+                if (Math.abs(y - scrollAt) > 120) { scrollAt = y; soon(); }
+            }, on);
+            document.addEventListener('pointermove', onMove, on);
+            document.addEventListener('pointerout', onLeave, on);
+            document.addEventListener('pointerdown', onPress, on);
+            // The page changing: something may have appeared, or hidden. (Not the cat's own
+            // drawing, which changes all the time.)
+            const cat = () => document.getElementById('cat-companion');
+            const watch = new MutationObserver(records => {
+                if (!records.some(m => !cat()?.contains(m.target))) return;
+                soon();
+                if (records.some(m => m.attributeName === 'open')) layer();
+            });
+            watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });
+            life.signal.addEventListener('abort', () => watch.disconnect());
+            document.addEventListener('transitionend', soon, on);
+            document.addEventListener('animationend', soon, on);
+            document.addEventListener('toggle', e => { if (e.target !== canvas) layer(); }, on);
+            const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+            const calm = () => {
+                still = !!motion?.matches;
+                if (still) { parts = []; flakes = 0; cur.heap = []; }
+            };
+            motion?.addEventListener?.('change', calm, { signal: life.signal });
+            calm();
+            size(); theme();
+            if (!still) for (let k = clamp(Math.round(W * H / FLAKE_AREA), 25, 150); k > 0; k--) parts.push(flake(false));
+            raf = requestAnimationFrame(frame);
+        }
+        return {
+            start() {
+                if (running) return;
+                running = true;
+                life = new AbortController();
+                if (document.body) build();
+                else document.addEventListener('DOMContentLoaded', build, { once: true, signal: life.signal });
+            },
+            stop() {
+                if (!running) return;
+                running = false;
+                life?.abort();
+                cancelAnimationFrame(raf);
+                canvas?.remove(); printStyle?.remove();
+                canvas = ctx = printStyle = null;
+            },
+            get state() {
+                return { flakes, falling: parts.length - flakes, drifts: drifts.size, inView: view.length, onPointer: cur.heap.length, lights: lit.length };
+            },
+        };
+    }
+
+    check();
+    setInterval(check, 60000);
+
+    return {
+        // Tries a holiday out of its days (without a name: today's, or the first).
+        start(name) {
+            forced = HOLIDAYS.some(h => h.name === name) ? name : (HOLIDAYS.find(h => h.when(new Date())) || HOLIDAYS[0]).name;
+            check();
+        },
+        stop() { forced = false; check(); },
+        auto() { forced = null; check(); },
+        get current() { return active ? active.name : null; },
+        get list() { return HOLIDAYS.map(h => h.name); },
+        get state() { return active ? { holiday: active.name, ...active.run.state } : null; },
+    };
+})();
