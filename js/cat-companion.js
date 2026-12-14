@@ -26,8 +26,8 @@
    smug, goes "hmph", flattens its ears, sneezes, shakes its head, meows, wags its tail, hops,
    wiggles and pounces, gets happy, and watches (and chatters at) the butterfly that sometimes
    flutters past. Lying down it kneads, thumps its tail and nods off; asleep it dreams; in the
-   box it ducks down and peeks out. Now and then, that is: one of these every 15 to 35 seconds,
-   and a new pose every one to three minutes. Its eyes follow the pointer when it comes close.
+   box it ducks down and peeks out. Now and then, that is: one of these every 11 to 26 seconds,
+   and a new pose every 40 seconds to two minutes. Its eyes follow the pointer when it comes close.
    A press makes it bounce (in the box, duck), once at a time however fast the presses come; a
    sleeping cat wakes with a stretch or a start. Pressed fast (four times in two seconds), it
    gets annoyed: ears back, then its nose in the air, and it ignores presses until a few
@@ -1472,7 +1472,7 @@ window.CatMascot = window.CatMascot || (() => {
     // and where it tends to go next ──
     const STATES = {
         sit: {
-            weight: 3, stay: [60, 150],
+            weight: 3, stay: [45, 110],
             moves: {
                 look: 2.2, yawn: 1.1, groom: 1.6, slowblink: 1.2, butterfly: 1.2, tilt: 1.4, blep: 1, mlem: 0.8, sideeye: 0.9,
                 smug: 0.9, wink: 0.7, hmph: 0.5, meow: 0.8, wag: 1, hop: 0.4, happy: 0.8, sneeze: 0.4, shake: 0.6,
@@ -1481,18 +1481,18 @@ window.CatMascot = window.CatMascot || (() => {
             next: { loaf: 2, sphinx: 2, box: 1.3, sleep: 0.6 },
         },
         loaf: {
-            weight: 2.5, stay: [60, 140],
+            weight: 2.5, stay: [45, 105],
             moves: { look: 3, yawn: 1.5, slowblink: 2, nod: 1.6, butterfly: 1, smug: 1.2, sideeye: 1, blep: 1, mlem: 0.8, wag: 1, happy: 0.7, thump: 0.8, lookup: 0.8, sniff: 0.6, grumpy: 0.3 },
             next: { sleep: 2.2, sit: 2, sphinx: 1 },
         },
         sphinx: {
-            weight: 2, stay: [60, 140],
+            weight: 2, stay: [45, 105],
             moves: { look: 3, yawn: 1.5, slowblink: 1.5, nod: 1, butterfly: 1.2, tilt: 1.2, blep: 1, sideeye: 1, mlem: 1, wag: 1.2, meow: 0.6, sneeze: 0.4, knead: 1.4, thump: 0.8, lookup: 0.8, sniff: 0.8, chatter: 0.3 },
             next: { sleep: 2, sit: 2, loaf: 1 },
         },
-        sleep: { weight: 2.2, stay: [70, 170], moves: { dream: 2, mlem: 0.6 }, next: { sit: 2, loaf: 2, sphinx: 1 } },
+        sleep: { weight: 2.2, stay: [55, 130], moves: { dream: 2, mlem: 0.6 }, next: { sit: 2, loaf: 2, sphinx: 1 } },
         box: {
-            weight: 1.8, stay: [50, 110],
+            weight: 1.8, stay: [40, 85],
             moves: { look: 3, duck: 2.2, slowblink: 1.2, blep: 1.2, tilt: 1.2, sideeye: 1, butterfly: 1.2, meow: 0.8, happy: 0.7, lookup: 1, sniff: 0.8, chatter: 0.4, grumpy: 0.3 },
             next: { sit: 2, loaf: 1, sleep: 0.5 },
         },
@@ -1533,7 +1533,8 @@ window.CatMascot = window.CatMascot || (() => {
     const between = ([a, b]) => a + Math.random() * (b - a);
 
     // Fills el with a cat. opts.style: 'vector' (the default) or 'pixel'; opts.pose: the first
-    // pose (otherwise a random one).
+    // pose (otherwise a random one); opts.left: seconds left in that pose (otherwise a full stay;
+    // none left: the pose it goes on to).
     function mount(el, opts = {}) {
         if (!el) return null;
         if (el.catMascot) return el.catMascot;
@@ -1579,7 +1580,7 @@ window.CatMascot = window.CatMascot || (() => {
             }
             if (waking) motion.play('stretch');
             stateEnd = motion.t + between(STATES[next].stay) + (waking ? 3.2 : 0);
-            nextMove = motion.t + 6 + Math.random() * 8;
+            nextMove = motion.t + 5 + Math.random() * 6;
             drawNow();
         }
         function doMove(name) {
@@ -1605,7 +1606,7 @@ window.CatMascot = window.CatMascot || (() => {
                     lastMove = weighted(choices);
                     doMove(lastMove);
                 }
-                nextMove = t + 15 + Math.random() * 20; // now and then, not all the time
+                nextMove = t + 11 + Math.random() * 15; // now and then, not all the time
             }
         }
 
@@ -1727,7 +1728,11 @@ window.CatMascot = window.CatMascot || (() => {
         }, on);
 
         setStyle(opts.style || el.dataset.catMascot || el.dataset.style);
-        go(STATES[opts.pose] ? opts.pose : weighted(Object.fromEntries(Object.entries(STATES).map(([n, s]) => [n, s.weight]))));
+        if (!STATES[opts.pose]) go(weighted(Object.fromEntries(Object.entries(STATES).map(([n, s]) => [n, s.weight]))));
+        else if (!(typeof opts.left === 'number')) go(opts.pose);
+        // Its time in that pose ran out: the pose it would have gone on to, from the start.
+        else if (opts.left <= 0) go(weighted(STATES[opts.pose].next));
+        else { go(opts.pose); stateEnd = motion.t + Math.min(opts.left, STATES[opts.pose].stay[1]); }
         for (let i = 0; i < 30; i++) motion.step(1 / 120); // the tail settles
         drawNow();
         run();
@@ -1744,7 +1749,8 @@ window.CatMascot = window.CatMascot || (() => {
             // Pressed too fast lately: it is ignoring presses.
             get annoyed() { return annoyed(); },
             stop,
-            get current() { return { pose: form, style: styleName, moves: motion.acts.map(a => a.name) }; },
+            // left: seconds until it changes pose.
+            get current() { return { pose: form, style: styleName, moves: motion.acts.map(a => a.name), left: Math.max(0, stateEnd - motion.t) }; },
             moves: ['butterfly', ...Object.keys(MOVES)],
             poses: Object.keys(STATES),
         });
@@ -1812,7 +1818,9 @@ window.CatCompanion = window.CatCompanion || (() => {
         ["Hmph. I'm ignoring you now.", "I can't hear you. I'm a cat.", "Not talking to you. For at least a minute."],
     ];
     // Back after a reload, or on another page of the same website (this tab, within half an
-    // hour): it is simply there again, in the pose it was in, with no slide.
+    // hour): it is simply there again, in the pose it was in, with no slide. The pose's time runs
+    // on meanwhile: a reload does not start it again, and if it ran out while the page was away,
+    // the cat is back in the pose it would have gone on to.
     const MEMORY = 'cat-companion', MEMORY_FOR = 30 * 60 * 1000;
     const LINES = [
         "Psst. I helped build this site... mostly by sitting on the keyboard.",
@@ -2010,8 +2018,8 @@ window.CatCompanion = window.CatCompanion || (() => {
     // On leaving the page: what it was doing, if it was there.
     function remember() {
         try {
-            const pose = cat?.catMascot?.current.pose;
-            if (visible && pose) sessionStorage.setItem(MEMORY, JSON.stringify({ pose, at: Date.now() }));
+            const now = cat?.catMascot?.current;
+            if (visible && now?.pose) sessionStorage.setItem(MEMORY, JSON.stringify({ pose: now.pose, left: now.left, at: Date.now() }));
             else sessionStorage.removeItem(MEMORY);
         } catch (e) { /* no storage: it slides in every time */ }
     }
@@ -2064,7 +2072,8 @@ window.CatCompanion = window.CatCompanion || (() => {
         root.replaceChildren(bubble, cat);
         const back = recall();
         root.classList.toggle('cc-return', !!back);
-        window.CatMascot.mount(cat, { style: options.style, pose: back?.pose });
+        const left = typeof back?.left === 'number' ? back.left - (Date.now() - back.at) / 1000 : undefined;
+        window.CatMascot.mount(cat, { style: options.style, pose: back?.pose, left });
 
         // A press on the cat (it bounces, or grumbles if pressed too fast) or its bubble: the next message.
         root.addEventListener('click', pressed, on);
