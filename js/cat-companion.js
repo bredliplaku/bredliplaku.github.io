@@ -19,8 +19,9 @@
    is animated with CSS (but the butterfly's wings), so the two styles always do the same thing.
 
    It sits, lies as a loaf or a sphinx, sleeps with its tail wrapped round it, or squeezes into
-   a cardboard box, a random one on each visit, and moves between them on its own (yawning
-   before it sleeps, stretching when it wakes). Awake, it blinks (sometimes twice), glances,
+   a cardboard box, a random one on each visit, and moves between them on its own, in no order:
+   any pose may follow any other, each as likely (yawning before it sleeps, stretching when it
+   wakes). Awake, it blinks (sometimes twice), glances,
    twitches an ear, flicks its tail, looks around and up, sniffs the air, yawns, licks a paw,
    slow-blinks, tilts its head, bleps and mlems, winks, gives a side-eye, looks
    smug, goes "hmph", flattens its ears, sneezes, shakes its head, meows, wags its tail, hops,
@@ -1468,33 +1469,30 @@ window.CatMascot = window.CatMascot || (() => {
         }
     }
 
-    // ── Living: the poses, what it does in each (with weights), how long it stays (seconds),
-    // and where it tends to go next ──
+    // ── Living: the poses, what it can do in each, and how long it stays (seconds). Which pose
+    // comes next, and which move, is left to chance: any other pose, any of its moves (not the
+    // same one twice running), with no order and no favourites. ──
     const STATES = {
         sit: {
-            weight: 3, stay: [45, 110],
-            moves: {
-                look: 2.2, yawn: 1.1, groom: 1.6, slowblink: 1.2, butterfly: 1.2, tilt: 1.4, blep: 1, mlem: 0.8, sideeye: 0.9,
-                smug: 0.9, wink: 0.7, hmph: 0.5, meow: 0.8, wag: 1, hop: 0.4, happy: 0.8, sneeze: 0.4, shake: 0.6,
-                pounce: 0.4, chatter: 0.4, grumpy: 0.3, lookup: 0.9, sniff: 0.8,
-            },
-            next: { loaf: 2, sphinx: 2, box: 1.3, sleep: 0.6 },
+            stay: [45, 110],
+            moves: ['look', 'yawn', 'groom', 'slowblink', 'butterfly', 'tilt', 'blep', 'mlem', 'sideeye', 'smug', 'wink', 'hmph',
+                'meow', 'wag', 'hop', 'happy', 'sneeze', 'shake', 'pounce', 'chatter', 'grumpy', 'lookup', 'sniff'],
         },
         loaf: {
-            weight: 2.5, stay: [45, 105],
-            moves: { look: 3, yawn: 1.5, slowblink: 2, nod: 1.6, butterfly: 1, smug: 1.2, sideeye: 1, blep: 1, mlem: 0.8, wag: 1, happy: 0.7, thump: 0.8, lookup: 0.8, sniff: 0.6, grumpy: 0.3 },
-            next: { sleep: 2.2, sit: 2, sphinx: 1 },
+            stay: [45, 105],
+            moves: ['look', 'yawn', 'slowblink', 'nod', 'butterfly', 'smug', 'sideeye', 'blep', 'mlem', 'wag', 'happy', 'thump',
+                'lookup', 'sniff', 'grumpy'],
         },
         sphinx: {
-            weight: 2, stay: [45, 105],
-            moves: { look: 3, yawn: 1.5, slowblink: 1.5, nod: 1, butterfly: 1.2, tilt: 1.2, blep: 1, sideeye: 1, mlem: 1, wag: 1.2, meow: 0.6, sneeze: 0.4, knead: 1.4, thump: 0.8, lookup: 0.8, sniff: 0.8, chatter: 0.3 },
-            next: { sleep: 2, sit: 2, loaf: 1 },
+            stay: [45, 105],
+            moves: ['look', 'yawn', 'slowblink', 'nod', 'butterfly', 'tilt', 'blep', 'sideeye', 'mlem', 'wag', 'meow', 'sneeze',
+                'knead', 'thump', 'lookup', 'sniff', 'chatter'],
         },
-        sleep: { weight: 2.2, stay: [55, 130], moves: { dream: 2, mlem: 0.6 }, next: { sit: 2, loaf: 2, sphinx: 1 } },
+        sleep: { stay: [55, 130], moves: ['dream', 'mlem'] },
         box: {
-            weight: 1.8, stay: [40, 85],
-            moves: { look: 3, duck: 2.2, slowblink: 1.2, blep: 1.2, tilt: 1.2, sideeye: 1, butterfly: 1.2, meow: 0.8, happy: 0.7, lookup: 1, sniff: 0.8, chatter: 0.4, grumpy: 0.3 },
-            next: { sit: 2, loaf: 1, sleep: 0.5 },
+            stay: [40, 85],
+            moves: ['look', 'duck', 'slowblink', 'blep', 'tilt', 'sideeye', 'butterfly', 'meow', 'happy', 'lookup', 'sniff',
+                'chatter', 'grumpy'],
         },
     };
     // What a pose changes in the resting pose. Asleep: eyes shut, ears relaxed, slow deep
@@ -1524,13 +1522,19 @@ window.CatMascot = window.CatMascot || (() => {
         document.head.prepend(style);
     }
 
-    const weighted = obj => {
-        const entries = Object.entries(obj);
-        let roll = Math.random() * entries.reduce((sum, [, w]) => sum + w, 0);
-        for (const [name, w] of entries) if ((roll -= w) < 0) return name;
-        return entries[0][0];
+    // Chance, from the browser's random source for security (unpredictable, with no pattern),
+    // or Math.random where there is none.
+    const chance = (() => {
+        const c = window.crypto, buf = new Uint32Array(1);
+        return c?.getRandomValues ? () => c.getRandomValues(buf)[0] / 4294967296 : Math.random;
+    })();
+    // Any one of list, each as likely (other than but, the one it was).
+    const pick = (list, but) => {
+        const from = list.filter(x => x !== but);
+        return (from.length ? from : list)[Math.floor(chance() * (from.length || list.length))];
     };
-    const between = ([a, b]) => a + Math.random() * (b - a);
+    const POSES = Object.keys(STATES);
+    const between = ([a, b]) => a + chance() * (b - a);
 
     // Fills el with a cat. opts.style: 'vector' (the default) or 'pixel'; opts.pose: the first
     // pose (otherwise a random one); opts.left: seconds left in that pose (otherwise a full stay;
@@ -1580,7 +1584,7 @@ window.CatMascot = window.CatMascot || (() => {
             }
             if (waking) motion.play('stretch');
             stateEnd = motion.t + between(STATES[next].stay) + (waking ? 3.2 : 0);
-            nextMove = motion.t + 5 + Math.random() * 6;
+            nextMove = motion.t + 5 + chance() * 6;
             drawNow();
         }
         function doMove(name) {
@@ -1594,19 +1598,17 @@ window.CatMascot = window.CatMascot || (() => {
             if (pending && t >= pending.at) { const fn = pending.fn; pending = null; fn(); }
             if (pending) return;
             if (t >= stateEnd && !motion.busy) {
-                const next = weighted(STATES[form].next);
+                const next = pick(POSES, form);
                 if (next === 'sleep') { motion.play('yawn'); pending = { at: t + 2.4, fn: () => go('sleep') }; }
                 else go(next);
                 return;
             }
             if (t >= nextMove) {
                 if (!motion.busy) {
-                    const choices = { ...STATES[form].moves };
-                    delete choices[lastMove];
-                    lastMove = weighted(choices);
+                    lastMove = pick(STATES[form].moves, lastMove);
                     doMove(lastMove);
                 }
-                nextMove = t + 11 + Math.random() * 15; // now and then, not all the time
+                nextMove = t + 11 + chance() * 15; // now and then, not all the time
             }
         }
 
@@ -1728,10 +1730,10 @@ window.CatMascot = window.CatMascot || (() => {
         }, on);
 
         setStyle(opts.style || el.dataset.catMascot || el.dataset.style);
-        if (!STATES[opts.pose]) go(weighted(Object.fromEntries(Object.entries(STATES).map(([n, s]) => [n, s.weight]))));
+        if (!STATES[opts.pose]) go(pick(POSES));
         else if (!(typeof opts.left === 'number')) go(opts.pose);
-        // Its time in that pose ran out: the pose it would have gone on to, from the start.
-        else if (opts.left <= 0) go(weighted(STATES[opts.pose].next));
+        // Its time in that pose ran out: another pose, from the start.
+        else if (opts.left <= 0) go(pick(POSES, opts.pose));
         else { go(opts.pose); stateEnd = motion.t + Math.min(opts.left, STATES[opts.pose].stay[1]); }
         for (let i = 0; i < 30; i++) motion.step(1 / 120); // the tail settles
         drawNow();
@@ -1845,6 +1847,8 @@ window.CatCompanion = window.CatCompanion || (() => {
   transform: translateY(100%); transform-origin: 50% 100%;
   transition: transform 0.6s cubic-bezier(.34, 1.56, .64, 1), opacity 0.4s ease, visibility 0s linear 0.6s;
 }
+/* Taking on the styles above: at once, without a fade from how the page first drew it. */
+.cat-companion.cc-init, .cat-companion.cc-init * { transition: none !important; }
 .cat-companion.cc-left { right: auto; left: var(--cc-offset); }
 /* Out of room: it shrinks away rather than sit over the page. */
 .cat-companion.cc-away { transform: translateY(120%) scale(0.5); }
@@ -2057,7 +2061,10 @@ window.CatCompanion = window.CatCompanion || (() => {
         addStyle();
         life = new AbortController();
         const on = { signal: life.signal };
-        root.classList.add('cat-companion');
+        // The page has drawn the element already, plainly (fully there, in place). Its styles
+        // come in without transitions (cc-init), or taking them on would be a fade out before
+        // the slide in: the cat would show, dip and show again.
+        root.classList.add('cat-companion', 'cc-init');
         root.classList.toggle('visible', visible);
         bubble = document.createElement('div');
         bubble.id = 'cat-speech-bubble';
@@ -2099,6 +2106,10 @@ window.CatCompanion = window.CatCompanion || (() => {
         });
         window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', paintTheme, on);
         apply();
+        // Styled now, hidden (reading the style makes the browser settle it); from here on
+        // changes animate: the slide in, or the quiet fade back.
+        void getComputedStyle(root).opacity;
+        root.classList.remove('cc-init');
     }
 
     function destroy() {
