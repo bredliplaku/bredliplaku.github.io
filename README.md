@@ -112,8 +112,13 @@ more entry in the script's `HOLIDAYS` list. There is one so far:
   building up into drifts that move with them. What lies flat inside a card (its
   text, panels, pictures) is under the card's snow and gets none; buttons and
   links stand up from it and get their own.
-- Only what can be seen gets snow. What appears (a dialog, a module opened) gets
-  a flurry of flakes and starts piling; when it hides again, its snow bursts off.
+- Only what can be seen gets snow. What appears (a module opened, say) gets a
+  flurry of flakes and starts piling; when it hides again, its snow bursts off.
+- **Dialogs, menus and dropdowns are above the snow**, on every website, and get
+  none. The snow is at `z-index: 3`: a page's own content stays at 2 or lower, and
+  whatever opens over it goes higher. A menu inside the content (in a tab, say)
+  cannot get above it that way, so it is cut out of the snow: it needs a `role`
+  (`menu`, `listbox`, `dialog`, `tooltip`) or `popover`.
 - **The pointer** gathers a little heap of snow; a jerk or a shake throws it off.
   Moving through a drift sweeps it away; moving onto a button shakes its snow off,
   and so does a press.
