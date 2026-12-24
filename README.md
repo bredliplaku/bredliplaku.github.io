@@ -107,16 +107,13 @@ more entry in the script's `HOLIDAYS` list. There is one so far:
 
 **Christmas**, from **1 December to 5 January** (on 6 January it is off).
 
-- **Snow** falls, and settles on the flat top of whatever has a box you can see
-  (buttons, cards, modules, fields, pictures), short of any rounded corner,
-  building up into drifts that move with them. What lies flat inside a card (its
-  text, panels, pictures) is under the card's snow and gets none; buttons and
-  links stand up from it and get their own.
-- Only what can be seen gets snow. What appears (a dialog, a module opened) gets
-  a flurry of flakes and starts piling; when it hides again, its snow bursts off.
-- **The pointer** gathers a little heap of snow; a jerk or a shake throws it off.
-  Moving through a drift sweeps it away; moving onto a button shakes its snow off,
-  and so does a press.
+- **Snow** falls: a few small flakes, slowly (6 on a phone, 18 on a wide window).
+- It settles along the top of **one box a page**, building up over a few minutes:
+  the first that can be seen of those marked `data-holiday-snow`, those marked
+  `data-holiday-decor`, and `.button-group`. A little snowman stands in it (two on
+  a wide box).
+- **The mouse** can grab the snow and throw it: press on it, drag along it to
+  gather a bigger snowball, let go.
 - **Lights** go round or on any element marked `data-holiday-decor` (`ring` round
   a round picture, `roof` along a card's top; without a value it chooses by the
   element's shape).
@@ -131,11 +128,15 @@ A page has the holidays where it loads the script:
 
 Snow never settles on `data-no-snow` elements (or inside them), on what screen
 readers skip, or on the cat. With `prefers-reduced-motion` no snow falls and the
-lights hold still; the drifts stay. Websites that embed Stando or Syllabase have
+lights hold still; the settled snow stays. Websites that embed Stando or Syllabase have
 the holidays only where they ask for them, whether or not they have the cat:
 `data-stando-holiday` or `data-teaching-holiday` on the embed's script tag. To try
 one out of season, or turn them off on a page, use the console:
 `Holidays.start('christmas')`, `Holidays.stop()`, `Holidays.auto()`.
+
+The snow must not slow a page down: flakes and lights are animations the browser runs
+off the main thread, and nothing is drawn frame by frame. Cancel an animation before
+hiding or removing what it moves, or the page is drawn anew every frame for it.
 
 **When changing shared code:**
 
