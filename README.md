@@ -107,13 +107,19 @@ more entry in the script's `HOLIDAYS` list. There is one so far:
 
 **Christmas**, from **1 December to 5 January** (on 6 January it is off).
 
-- **Snow** falls: a few small flakes, slowly (6 on a phone, 18 on a wide window).
-- It settles along the top of **one box a page**, building up over a few minutes:
-  the first that can be seen of those marked `data-holiday-snow`, those marked
-  `data-holiday-decor`, and `.button-group`. A little snowman stands in it (two on
-  a wide box).
-- **The mouse** can grab the snow and throw it: press on it, drag along it to
-  gather a bigger snowball, let go.
+- **Snow** falls: a few flakes, slowly (10 on a phone, up to 32 on a wide window).
+- It settles along the top of the **modules**: the outermost boxes you can see
+  (cards, bars, a button standing on its own), the widest first and at most 8 in
+  the window (5 on a phone). It builds up over a few minutes, slides where it is
+  too steep, and bursts off a module that is closed. A little snowman stands in one
+  drift (two in a wide one).
+- **The pointer** gathers a little heap of snow; a jerk throws it off. Going fast it
+  blows the flakes aside and sweeps through the drifts. A press on a button shakes
+  its snow off.
+- **Snowballs**: press on a drift with the mouse, drag along it to roll one up, and
+  let go to throw it. It bounces and rolls along the modules, drops off their ends,
+  bounces off the window's sides, knocks snowmen and other balls over, and breaks up
+  when it lands hard. One lying still can be picked up again.
 - **Lights** go round or on any element marked `data-holiday-decor` (`ring` round
   a round picture, `roof` along a card's top; without a value it chooses by the
   element's shape).
@@ -134,9 +140,11 @@ the holidays only where they ask for them, whether or not they have the cat:
 one out of season, or turn them off on a page, use the console:
 `Holidays.start('christmas')`, `Holidays.stop()`, `Holidays.auto()`.
 
-The snow must not slow a page down: flakes and lights are animations the browser runs
-off the main thread, and nothing is drawn frame by frame. Cancel an animation before
-hiding or removing what it moves, or the page is drawn anew every frame for it.
+The snow must not slow a page down. Falling flakes and lights are animations the
+browser runs off the main thread; script runs each frame only while something moves
+that has to be worked out (the pointer, a snowball, loose snow, a scroll), then sleeps:
+`Holidays.state.awake` says which. Cancel an animation before hiding or removing what it
+moves, or the page is drawn anew every frame for it.
 
 **When changing shared code:**
 
