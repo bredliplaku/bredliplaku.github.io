@@ -107,19 +107,19 @@ more entry in the script's `HOLIDAYS` list. There is one so far:
 
 **Christmas**, from **1 December to 5 January** (on 6 January it is off).
 
-- **Snow** falls: a few flakes, slowly (10 on a phone, up to 32 on a wide window).
-- It settles along the top of the **modules**: the outermost boxes you can see
-  (cards, bars, a button standing on its own), the widest first and at most 8 in
-  the window (5 on a phone). It builds up over a few minutes, slides where it is
-  too steep, and bursts off a module that is closed. A little snowman stands in one
-  drift (two in a wide one).
-- **The pointer** gathers a little heap of snow; a jerk throws it off. Going fast it
-  blows the flakes aside and sweeps through the drifts. A press on a button shakes
-  its snow off.
-- **Snowballs**: press on a drift with the mouse, drag along it to roll one up, and
-  let go to throw it. It bounces and rolls along the modules, drops off their ends,
-  bounces off the window's sides, knocks snowmen and other balls over, and breaks up
-  when it lands hard. One lying still can be picked up again.
+- **Snow** falls, and settles on the flat top of whatever has a box you can see
+  (buttons, cards, modules, fields, pictures), short of any rounded corner,
+  building up into drifts that move with them. What lies flat inside a card (its
+  text, panels, pictures) is under the card's snow and gets none; buttons and
+  links stand up from it and get their own.
+- Only what can be seen gets snow. What appears (a dialog, a module opened) gets
+  a flurry of flakes and starts piling; when it hides again, its snow bursts off.
+- **The pointer** gathers a little heap of snow; a jerk or a shake throws it off.
+  Moving through a drift sweeps it away; moving onto a button shakes its snow off,
+  and so does a press.
+- **A little snowman** stands in one drift (two in a wide one), that of an element
+  marked `data-holiday-decor` if it can. He goes when the snow is swept from under
+  him, and is back when it has piled up again.
 - **Lights** go round or on any element marked `data-holiday-decor` (`ring` round
   a round picture, `roof` along a card's top; without a value it chooses by the
   element's shape).
@@ -134,17 +134,11 @@ A page has the holidays where it loads the script:
 
 Snow never settles on `data-no-snow` elements (or inside them), on what screen
 readers skip, or on the cat. With `prefers-reduced-motion` no snow falls and the
-lights hold still; the settled snow stays. Websites that embed Stando or Syllabase have
+lights hold still; the drifts stay. Websites that embed Stando or Syllabase have
 the holidays only where they ask for them, whether or not they have the cat:
 `data-stando-holiday` or `data-teaching-holiday` on the embed's script tag. To try
 one out of season, or turn them off on a page, use the console:
 `Holidays.start('christmas')`, `Holidays.stop()`, `Holidays.auto()`.
-
-The snow must not slow a page down. Falling flakes and lights are animations the
-browser runs off the main thread; script runs each frame only while something moves
-that has to be worked out (the pointer, a snowball, loose snow, a scroll), then sleeps:
-`Holidays.state.awake` says which. Cancel an animation before hiding or removing what it
-moves, or the page is drawn anew every frame for it.
 
 **When changing shared code:**
 
