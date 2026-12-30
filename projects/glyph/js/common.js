@@ -1,5 +1,5 @@
 /* ==========================================================================
-   common.js — page chrome for /exam_stamp/.
+   common.js — page chrome for /projects/glyph/.
 
    Theme toggle, row-aware button rounding, footer year and the toast
    notifications. Kept local rather than hoisted to a site-wide file, so this

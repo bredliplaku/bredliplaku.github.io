@@ -23,9 +23,9 @@
 | [**Syllabase**](https://syllabase.al/bplaku/) ([demo](https://syllabase.al/demo/)) | Course materials, timetable, account permissions and lecturer websites |
 | [**Stando**](https://bredliplaku.com/stando/) ([demo](https://bredliplaku.com/stando/demo/)) | Smart Attendance replaces paper-based attendance with NFC |
 | [**Syllatest**](https://syllabase.al/exam/) | Course exams and quizzes, and their results; a part of Syllabase |
-| [**Figura**](projects/charts/) | Redraws the charts in an Excel workbook and saves them at an exact size and DPI, as PNG, JPEG or SVG |
-| [**SEMAp**](projects/SEMAp.html) | Converts hinges from SEMAp to SAP2000 |
-| [**Glyph**](exam_stamp/) | Adds student names to exam PDFs and downloads the copies as a ZIP |
+| [**Figura**](projects/figura/) | Redraws the charts in an Excel workbook and saves them at an exact size and DPI, as PNG, JPEG or SVG |
+| [**SEMAp**](projects/semap/) | Converts hinges from SEMAp to SAP2000 |
+| [**Glyph**](projects/glyph/) | Adds student names to exam PDFs and downloads the copies as a ZIP |
 | [**Performance Portal**](projects/eval.html) | Academic staff evaluation form and live ranking, stored in Google Sheets |
 | [**Projects**](projects/) | The folder with these tools and the EIS userscripts |
 
@@ -74,7 +74,9 @@ loads the script:
   `data-enabled="false"`. On a wide screen every website keeps the defaults
   (bottom right, 20px from the side, on the bottom edge, 150px wide), so the
   cat and its bubble sit and look the same everywhere; change them only for
-  narrow screens.
+  narrow screens. The one exception is this website's home page, where
+  [js/city.js](js/city.js) puts the cat on the roof of one of the buildings on
+  the right, and it sways with that building.
 - **Which cat**: `data-style="vector"` (the default: smooth shapes and a bold
   line) or `data-style="pixel"` (a pixel sprite). Both move the same way. A
   website's script can also switch it: `CatCompanion.configure({ style: 'pixel' })`.
@@ -90,7 +92,7 @@ The top of the file lists every option and the methods pages can call (`show`,
 
 | Website | Cat | Where and when | What it says |
 |---|---|---|---|
-| bredliplaku.com | pixel | `#cat-companion` in [index.html](index.html) | [js/scripts.js](js/scripts.js) |
+| bredliplaku.com | pixel | `#cat-companion` in [index.html](index.html), and `welcome()` in [js/city.js](js/city.js) | [js/scripts.js](js/scripts.js) |
 | eriseldagoga.com | vector | `#cat-companion` in its `index.html` | its `js/scripts.js` |
 | Stando | pixel | `#cat-companion` in its `index.html` (`data-stando-cat` on websites that embed it) | `setupCatCompanion()` in its `js/scripts.js` |
 | Syllabase | pixel | `#cat-companion` in `courses/index.html` and `exam/index.html` (`data-teaching-cat` on lecturer websites) | `js/course-page.js` and `exam/js/cat.js` |

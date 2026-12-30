@@ -1,5 +1,5 @@
 /* ==========================================================================
-   common.js — page chrome for /projects/charts/ (Figura), the same file as Glyph's.
+   common.js — page chrome for /projects/figura/, the same file as Glyph's.
 
    Theme toggle, row-aware button rounding, footer year and the toast
    notifications. Kept local rather than hoisted to a site-wide file, so this

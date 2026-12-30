@@ -9,6 +9,8 @@
      plastic hinges form at the ends of its beams (and at the foot of the columns): yellow,
      orange, red. The strength goes with the storey shear, so that they spread over the height
      and no storey is the soft one. No building ever falls; when it is quiet they are repaired.
+   • The cat companion sits on a roof on the right, and is very heavy: its building sways slowly,
+     and the cat with it. Its words stay where they are.
    • In the dark theme the windows are lit and the cars have lights.
 
    It is one canvas behind the page, which clicks go through; it is made here, so without scripts
@@ -47,8 +49,9 @@
     };
 
     let W = 0, H = 0, ground = 0, top = 0;      // px: the canvas, the ground in it, its top on the page
-    let half = 0, tower = 0;                    // px: the bridge, from its middle to a pylon, and its height
+    let half = 0, tower = 0, goal = 0;          // px: the bridge, from its middle to a pylon, and its height, now and soon
     let homes = [], far = [], cars = [], crane = null;
+    let seat = null, cat = null;                // the building that the cat sits on, and the cat
     let tremors = [], time = 0, born = 0, shaken = -99;
 
     /* === THE BUILDINGS === */
@@ -66,7 +69,7 @@
             yields: Float32Array.from({ length: n + 1 }, (_, i) => sh * 0.055 * (0.05 + 0.95 * (n + 1 - i) * (n + i) / (n * (n + 1)))),
             brace: kind < 0.22 ? Math.floor(rnd() * bays) : -1,
             wall: kind > 0.8 ? Math.floor(rnd() * bays) : -1,
-            phase: rnd() * TAU, delay: 0, up: 1,
+            phase: rnd() * TAU, delay: 0, up: 1, mass: 1, // of the roof; a storey is 1
             u: new Float32Array(n + 1), v: new Float32Array(n + 1), p: new Float32Array(n + 1), most: new Float32Array(n + 1),
             s: new Float32Array(n + 1), r: new Float32Array(n + 1),
             lights: Array.from({ length: n * bays }, () => ({ on: rnd() < 0.42, a: 0, k: 0.45 + 0.55 * rnd() })),
@@ -79,10 +82,16 @@
         const page = document.documentElement, wide = page.clientWidth, y = copyright.getBoundingClientRect().top + window.scrollY - 9;
         const strip = document.getElementById('portfolio'), small = wide < 700;
         const room = strip ? y - (strip.getBoundingClientRect().bottom + window.scrollY) : 90;
-        const high = small ? clamp(room + 8, 44, 110) : clamp(window.innerHeight * 0.44, 200, 400);
-        const tall = high + (small ? 14 : 70), dpr = Math.min(2, window.devicePixelRatio || 1);
-        const size = [wide, Math.round(tall + 14), Math.round(y), dpr].join();
-        if (lay.size === size) return;
+        const high = small ? clamp(page.clientHeight * 0.187, 112, 158) : clamp(window.innerHeight * 0.44, 200, 400);
+        const tall = high + (small ? 26 : 70), dpr = Math.min(2, window.devicePixelRatio || 1);
+        const size = [wide, Math.round(tall + 14), dpr].join();
+        goal = small ? 56 : clamp(room + 14, 50, 84); // under the portfolio
+        if (lay.size === size) { // the page above it changed: the city stays as it is
+            top = Math.round(y) - ground;
+            canvas.style.top = `${top}px`;
+            if (seat) window.CatCompanion.element.style.top = `${top + ground - seat.h}px`;
+            return;
+        }
         lay.size = size;
         W = wide; ground = Math.round(tall); H = ground + 14; top = Math.round(y) - ground;
         canvas.width = Math.round(W * dpr);
@@ -90,17 +99,17 @@
         canvas.style.cssText = `top:${top}px;width:${W}px;height:${H}px`;
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        half = small ? W / 2 - Math.max(62, W * 0.2) : 285;
-        tower = small ? Math.min(high * 0.8, 58) : clamp(room + 14, 50, 84); // under the portfolio
+        half = small ? clamp(W * 0.15, 46, 90) : 285; // a short bridge on a phone, and more of the city
+        tower = goal;
         homes = []; far = []; crane = null;
-        const scale = small ? 0.62 : 1;
+        const scale = small ? 1.12 : 1;
         for (const side of [-1, 1]) {
-            const rnd = chance(SEED + side), reach = W / 2 - half, start = half + (small ? 8 : 34);
+            const rnd = chance((small ? 313 : SEED) + side), reach = W / 2 - half, start = half + (small ? 9 : 34);
             // From the bridge outwards, so that a wider window only has more of it
             for (let d = start, i = 0; d < W / 2 + 20 && i < 40; i++) {
                 const bays = 2 + Math.floor(rnd() * 3.4), bw = (15 + rnd() * 9) * scale, sh = (14 + rnd() * 5) * scale;
-                const rise = 0.3 + 0.7 * ease(clamp((d - half) / Math.min(reach, 430)));
-                const floors = Math.max(2, Math.round(high * rise * (0.42 + 0.58 * rnd()) / sh));
+                const low = small ? 0.6 : 0.3, rise = low + (1 - low) * ease(clamp((d - half) / Math.min(reach, 430)));
+                const floors = Math.max(2, Math.round(high * rise * (small ? 0.55 + 0.45 * rnd() : 0.42 + 0.58 * rnd()) / sh));
                 const b = building(rnd, 0, bays, bw, floors, sh);
                 b.x = Math.round(W / 2 + side * d - (side < 0 ? b.w : 0));
                 b.delay = (d - half) / 900 + rnd() * 0.25;
@@ -118,8 +127,31 @@
             const b = homes.filter(q => q.x < W / 2 - half - 60 && q.x > 40).sort((p, q) => Math.abs(p.x - W * 0.17) - Math.abs(q.x - W * 0.17))[0];
             if (b) crane = { b, x: b.x + b.w + 9, h: Math.min(b.h + 52, ground - 14), jib: 92, a: 0.06, va: 0, last: 0 };
         }
+        welcome();
         const rnd = chance(SEED + 9);
         cars = Array.from({ length: Math.round(clamp(W / 190, 3, 9)) }, () => ({ x: rnd() * W, v: (24 + rnd() * 26) * scale * (rnd() < 0.5 ? -1 : 1) }));
+    }
+
+    /* === THE CAT ===
+       js/cat-companion.js draws it. Here it gets the best roof on the right (a wide one, on a tall
+       building) that leaves room for the cat and its words between the links and the edge of the
+       window. Its element stands still on the roof at rest, and so do its words; draw() moves only
+       the cat in it, with the roof. */
+    const SLOW = 2.1;                           // rad/s: the sway of a building with the cat on it
+    function welcome() {
+        const el = window.CatCompanion?.element, middle = b => b.x + (b.from + b.to) / 2 * b.bw;
+        const worth = b => 1.3 * Math.min(72, (b.to - b.from) * b.bw) + 2.6 * Math.min(14, b.n);
+        seat = !el || W < 1000 ? null : homes.filter(b => middle(b) > W / 2 + 380 && middle(b) < W - 58)
+            .sort((a, b) => worth(b) - worth(a))[0] ?? null;
+        cat = seat && el.querySelector('.cat-companion-cat');
+        el?.classList.toggle('on-roof', !!seat);
+        if (el && !seat) el.style.left = el.style.top = el.querySelector('.cat-companion-cat').style.transform = ''; // its corner
+        if (!seat) return;
+        el.style.left = `${middle(seat)}px`;
+        el.style.top = `${top + ground - seat.h}px`;
+        seat.mass = Math.max(1, seat.k / (seat.n * SLOW * SLOW) - seat.n / 3);
+        seat.period = TAU / SLOW;
+        seat.yields.fill(seat.sh * 0.055);      // the same shear in every storey, from the roof down
     }
 
     /* === THE GROUND ===
@@ -142,6 +174,10 @@
         for (const b of homes) {
             if (!shaking && !b.stirred) continue;
             const { u, v, p, most, k, c, n, yields } = b;
+            if (b === seat) for (const q of tremors) { // a slow, long shove, away from the tremor
+                const s = time - q.t - Math.abs(b.x - q.x) / WAVE, way = Math.sign(b.x - q.x);
+                if (s > 0 && s < 0.7 && way * v[n] < 28 && way * u[n] < 14) v[n] += way * q.size * 40 * dt;
+            }
             for (let t = dt; t > 1e-6; t -= STEP) {
                 u[0] = shaking ? shake(b.x + b.w / 2)[0] : u[0] * 0.98;
                 let below = 0;
@@ -155,7 +191,7 @@
                         }
                         f = k * ((1 - HARD) * (d - p[i]) + HARD * d) + c * (v[i] - v[i - 1]);
                     }
-                    if (i > 1) v[i - 1] += (f - below - 0.25 * v[i - 1]) * STEP;
+                    if (i > 1) v[i - 1] += ((f - below) / (i > n ? b.mass : 1) - 0.25 * v[i - 1]) * STEP;
                     below = f;
                 }
                 for (let i = 1; i <= n; i++) u[i] += v[i] * STEP;
@@ -206,8 +242,9 @@
         let marks = 0;
         for (const b of homes) {
             const { x, bw, sh, n, u, s, r, most } = b, built = clamp((age - 0.25 - b.delay) / (0.5 + n * 0.05)) * n;
-            const base = ground + (tremors.length ? shake(x + b.w / 2)[1] * 0.5 : 0);
+            const base = ground + (tremors.length && b !== seat ? shake(x + b.w / 2)[1] * 0.5 : 0);
             for (let i = 0; i <= n; i++) s[i] = u[i] + (calm.matches ? 0 : wind(b, i));
+            if (b === seat) cat.style.transform = `translate(${s[n].toFixed(2)}px, ${((n - built) * sh).toFixed(2)}px)`; // up with the building, too
             for (let i = 0; i <= n; i++) { // how far each joint turns
                 const under = i ? (s[i] - s[i - 1]) / sh : 0, over = i < n ? (s[i + 1] - s[i]) / sh : under;
                 r[i] = i ? 0.42 * (under + over) : 0;
@@ -344,6 +381,7 @@
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
         time += dt;
+        tower += (goal - tower) * Math.min(1, dt * 7);
         if (time > switched) { // someone comes home, someone goes out
             switched = time + 0.35;
             const b = homes[Math.floor(Math.random() * homes.length)], l = b?.lights[Math.floor(Math.random() * b.lights.length)];
@@ -381,7 +419,7 @@
         for (const b of homes) {
             if (x < b.x - 4 || x > b.x + b.w + 4 || y < ground - b.h - 6) continue;
             const at = (ground - y) / b.sh;
-            for (let i = 1; i <= b.n; i++) b.v[i] = clamp(b.v[i] + clamp(v, -1500, 1500) * 0.05 * Math.exp(-(((i - at) / 2.2) ** 2)), -90, 90);
+            for (let i = 1; i <= b.n; i++) b.v[i] = clamp(b.v[i] + clamp(v, -1500, 1500) * 0.05 * Math.exp(-(((i - at) / 2.2) ** 2)) / (i === b.n ? b.mass : 1), -90, 90);
             b.stirred = true;
         }
     }, { passive: true });
@@ -391,7 +429,7 @@
     });
 
     /* === THE PAGE === */
-    const again = () => { lay(); if (calm.matches || !awake) draw(); };
+    const again = () => { lay(); if (calm.matches || !awake) { tower = goal; draw(); } };
     lay();
     born = time;
     go();
@@ -406,7 +444,7 @@
         tremor,
         get state() {
             const most = homes.flatMap(b => [...b.most]);
-            return { homes: homes.length, stirred: homes.filter(b => b.stirred).length, tremors: tremors.length, hinges: most.filter(m => m > 0).length, worst: +Math.max(...most).toFixed(1) };
+            return { homes: homes.length, stirred: homes.filter(b => b.stirred).length, tremors: tremors.length, hinges: most.filter(m => m > 0).length, worst: +Math.max(...most).toFixed(1), cat: seat && { storeys: seat.n, roof: +((seat.to - seat.from) * seat.bw).toFixed(), mass: +seat.mass.toFixed(1), at: +seat.s[seat.n].toFixed(2) } };
         },
     };
 })();
