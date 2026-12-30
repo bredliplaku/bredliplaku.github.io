@@ -961,9 +961,12 @@ window.Holidays = window.Holidays || (() => {
                 }
                 if (!L.seen) continue;
                 let j = 100 + lit.indexOf(L) * 40;
+                // The element growing under the pointer (a transform) takes its lights along; how
+                // many there are goes by its size without that, or some would come and go.
+                const grown = L.el.offsetWidth ? r.width / L.el.offsetWidth : 1;
                 if (L.ring) {
                     const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, R = Math.max(r.width, r.height) / 2 + 7;
-                    const n = clamp(Math.round(TAU * R / 24), 10, 30);
+                    const n = clamp(Math.round(TAU * (Math.max(r.width, r.height) / grown / 2 + 7) / 24), 10, 30);
                     ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); wire();
                     for (let k = 0; k < n; k++) {
                         const a = k / n * TAU - Math.PI / 2;
@@ -973,7 +976,7 @@ window.Holidays = window.Holidays || (() => {
                     const x0 = r.left + Math.max(10, L.rl * 0.75), x1 = r.right - Math.max(10, L.rr * 0.75), y = r.top - 0.5;
                     if (x1 - x0 < 30) continue;
                     ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); wire();
-                    const n = Math.max(2, Math.round((x1 - x0) / 30));
+                    const n = Math.max(2, Math.round((x1 - x0) / grown / 30));
                     for (let k = 0; k <= n; k++) bulb(x0 + (x1 - x0) * k / n, y + 1, Math.PI + (k % 2 ? 0.2 : -0.2), j++);
                 }
             }

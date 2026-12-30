@@ -19,17 +19,20 @@
 
 | Page | Purpose |
 |---|---|
-| [**Home**](https://bredliplaku.com/) | Personal links and access to the site's tools |
-| [**Syllabase**](https://bredliplaku.com/teaching/) | Course materials, timetable, account permissions and lecturer websites |
-| [**Stando**](https://bredliplaku.com/attendance/) | Smart Attendance replaces paper-based attendance with NFC |
-| [**Glyph**](exam_stamp/) | Adds student names to exam PDFs and downloads the copies as a ZIP |
+| [**Home**](https://bredliplaku.com/) | Contact, and links to the apps, the demos and the portfolio |
+| [**Syllabase**](https://syllabase.al/bplaku/) ([demo](https://syllabase.al/demo/)) | Course materials, timetable, account permissions and lecturer websites |
+| [**Stando**](https://bredliplaku.com/stando/) ([demo](https://bredliplaku.com/stando/demo/)) | Smart Attendance replaces paper-based attendance with NFC |
+| [**Syllatest**](https://syllabase.al/exam/) | Course exams and quizzes, and their results; a part of Syllabase |
 | [**Figura**](projects/charts/) | Redraws the charts in an Excel workbook and saves them at an exact size and DPI, as PNG, JPEG or SVG |
+| [**SEMAp**](projects/SEMAp.html) | Converts hinges from SEMAp to SAP2000 |
+| [**Glyph**](exam_stamp/) | Adds student names to exam PDFs and downloads the copies as a ZIP |
 | [**Performance Portal**](projects/eval.html) | Academic staff evaluation form and live ranking, stored in Google Sheets |
-| [**Projects**](projects/) | Projects and userscripts |
+| [**Projects**](projects/) | The folder with these tools and the EIS userscripts |
 
 Syllabase and Stando are maintained in separate repositories:
 [syllabase](https://github.com/bredliplaku/syllabase) and
-[attendance](https://github.com/bredliplaku/attendance).
+[attendance](https://github.com/bredliplaku/attendance). [teaching/](teaching/) and
+[attendance/](attendance/) show them at their old addresses on this website.
 
 The site is hosted on **GitHub Pages** and uses HTML, CSS and JavaScript directly.
 
@@ -42,9 +45,10 @@ Each tool has its own folder. These files are shared or used by the home page:
 |---|---|
 | [css/main.css](css/main.css) | Shared colors and components; its "APP FORMS" section is the Syllabase / Stando form style the tool pages opt into with `<body class="app-form">` |
 | [css/styles.css](css/styles.css), [js/scripts.js](js/scripts.js) | Home page layout and behavior |
+| [js/city.js](js/city.js) | The city at the foot of the home and 404 pages: frame buildings that sway, yield and are repaired; a click beside the links sends a tremor |
 | [js/cat-companion.js](js/cat-companion.js) | The cat companion of every website (below) |
 | [js/holidays.js](js/holidays.js) | The holidays on every website, such as Christmas: snow, lights, the cat's Santa hat (below) |
-| [miscellaneous/](miscellaneous/) | Site assets |
+| [miscellaneous/](miscellaneous/) | Site assets: the logo (`logo.svg`; `logo.png` without a background, `logo-background.png` with one; `badge` is the one-colour version) and `fonts/`, the web fonts of the home and 404 pages |
 
 ### 🐈 The cat companion
 

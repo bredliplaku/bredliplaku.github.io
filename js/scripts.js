@@ -51,7 +51,6 @@
            The preference is shared by every page of the site, so this page
            can't assume it is the only place it changes. */
         const THEME_KEY = 'theme-preference';
-        const THEME_ICONS = { auto: 'fa-solid fa-circle-half-stroke', light: 'fa-regular fa-sun', dark: 'fa-regular fa-moon' };
         const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
         const savedTheme = () => {
             const pref = storage.get(THEME_KEY);
@@ -76,15 +75,7 @@
 
             const btn = document.getElementById('theme-toggle');
             if (!btn) return;
-            // Replaced rather than reclassed: the FontAwesome kit swaps each <i> for an <svg>
-            const old = document.getElementById('theme-toggle-icon');
-            if (old) {
-                const i = document.createElement('i');
-                i.id = 'theme-toggle-icon';
-                i.className = THEME_ICONS[pref];
-                i.setAttribute('aria-hidden', 'true');
-                old.replaceWith(i);
-            }
+            document.querySelector('#theme-toggle-icon use')?.setAttribute('href', `#i-theme-${pref}`);
             const label = pref.charAt(0).toUpperCase() + pref.slice(1);
             btn.setAttribute('aria-label', `Theme: ${label}`);
             btn.title = `Theme: ${label}`;
@@ -101,7 +92,12 @@
                     const pref = savedTheme();
                     const next = pref === 'auto' || pref === sys ? (sys === 'dark' ? 'light' : 'dark') : 'auto';
                     storage.set(THEME_KEY, next);
-                    applyTheme(next);
+                    // One theme fades into the other, where the browser can do that.
+                    if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                        document.startViewTransition(() => applyTheme(next)).ready.catch(() => { });
+                    } else {
+                        applyTheme(next);
+                    }
                 });
             }
 
@@ -162,6 +158,9 @@
             "They say curiosity killed the cat, but satisfaction brought it back. That's why I get nine lives. 😉",
             "The human's typing is so loud. It's putting me off my afternoon slumber.",
             "Right, that's enough screen time for one day. Where's the telly remote?",
+            "Click on the ground down here. Go on. The buildings can take it.",
+            "See those little dots on the beams? Plastic hinges. The building isn't broken, it's being clever.",
+            "I've inspected every storey of this city. The best windowsill is on the ninth floor.",
             "Kalofsh një ditë të bukur!"
         ];
         window.CatCompanion?.configure({ messages: catMessages });
@@ -172,13 +171,189 @@
             if (el) el.textContent = new Date().getFullYear();
         }
 
+        /* === CONTACT ===
+           The link opens the visitor's mail app. Where there is none nothing would seem to happen,
+           so the address is copied too, and the link says so for a moment. Where it cannot be
+           copied (inside some apps) the link shows it, for longer. */
+        function setupContact() {
+            const link = document.getElementById('contact');
+            if (!link) return;
+            const label = link.querySelector('.contact-label');
+            const usual = label.textContent;
+            let timer;
+            const reset = () => {
+                clearTimeout(timer);
+                label.textContent = usual;
+                link.classList.remove('says', 'shows');
+            };
+            link.addEventListener('click', async () => {
+                let copied = true;
+                try { await navigator.clipboard.writeText(link.href.replace('mailto:', '')); } catch (e) { copied = false; }
+                reset();
+                if (copied) label.textContent = 'Address copied';
+                link.classList.add(copied ? 'says' : 'shows');
+                timer = setTimeout(reset, copied ? 2500 : 8000);
+            });
+        }
+
+        /* === PORTFOLIO ===
+           A carousel: the row goes by slowly and without end (copies of it stand on both sides of
+           the page's own). There is one speed, and it always changes gradually: down to nothing
+           under the pointer and for the keyboard, up again afterwards, and from the speed of a
+           throw back to the usual one. At the usual speed it is an animation the browser runs by
+           itself; the script only wakes for the changes. Where less motion is asked for, the row
+           just stands there. */
+        function setupPortfolio() {
+            const view = document.getElementById('portfolio');
+            const own = view?.querySelector('ul');
+            if (!own?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+            const SPEED = 26; // px/s
+            const track = document.createElement('div');
+            track.className = 'portfolio-track';
+            const copy = () => {
+                const ul = own.cloneNode(true);
+                ul.setAttribute('aria-hidden', 'true');
+                ul.querySelectorAll('a').forEach((a) => { a.tabIndex = -1; });
+                return ul;
+            };
+            // Where the first one stands: past the fade at the edge
+            const inset = parseFloat(getComputedStyle(view).paddingLeft) || 0;
+            view.append(track);
+            track.append(copy(), own, copy());
+            view.classList.add('drifts');
+
+            let row = 1, width = 1; // px: one row, and what is seen of it
+            let x = -inset, v = 0;  // where the window stands on the page's own row, and its speed
+            let over = false, held = null, dragged = false, focused = null;
+            let last = 0, awake = 0;
+
+            // From one row before the page's own to one row past it, which looks the same.
+            const drift = track.animate([], { duration: 1, iterations: Infinity });
+            drift.pause();
+            const timeOf = (at) => (at + row) / SPEED * 1000;
+            const show = () => { drift.currentTime = timeOf(x); };
+            const near = (seconds, dt) => 1 - Math.exp(-dt / seconds);
+
+            const frame = (now) => {
+                const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
+                last = now;
+                awake = requestAnimationFrame(frame);
+                let rest = false;
+                if (focused) {
+                    // The keyboard's website comes to the middle.
+                    const to = focused.offsetLeft - own.offsetLeft + focused.offsetWidth / 2 - width / 2;
+                    x += (to - x) * near(0.13, dt);
+                    v = 0;
+                    rest = Math.abs(to - x) < 0.5;
+                } else {
+                    if (!held) {
+                        v += ((over ? 0 : SPEED) - v) * near(over ? 0.18 : 0.5, dt);
+                        x += v * dt;
+                        rest = over && Math.abs(v) < 1;
+                    }
+                    x -= Math.floor(x / row + 0.5) * row;
+                }
+                if (rest) x = Math.round(x + row) - row; // on a whole pixel, where text is sharp
+                show();
+                const steady = !focused && !held && !over && Math.abs(v - SPEED) < 0.3;
+                if (steady) drift.play();
+                if (steady || rest) {
+                    cancelAnimationFrame(awake);
+                    awake = 0;
+                }
+            };
+            const wake = () => {
+                if (awake) return;
+                if (drift.playState === 'running') {
+                    x = (drift.currentTime / 1000 * SPEED) % (2 * row) - row;
+                    x -= Math.floor(x / row + 0.5) * row;
+                    v = SPEED;
+                    drift.pause();
+                    show();
+                }
+                last = performance.now();
+                awake = requestAnimationFrame(frame);
+            };
+
+            const measure = () => {
+                wake();
+                width = view.clientWidth;
+                [...track.children].forEach((ul) => { ul.style.minWidth = `${width}px`; });
+                row = own.getBoundingClientRect().width;
+                drift.effect.setKeyframes({ transform: ['translate3d(0, 0, 0)', `translate3d(${-2 * row}px, 0, 0)`] });
+                drift.effect.updateTiming({ duration: timeOf(row) });
+                show();
+            };
+            measure();
+            if (window.ResizeObserver) {
+                const ro = new ResizeObserver(measure);
+                ro.observe(view);
+                ro.observe(own);
+            }
+
+            view.addEventListener('pointerenter', (e) => { over = e.pointerType === 'mouse'; wake(); });
+            view.addEventListener('pointerleave', () => { over = false; wake(); });
+            view.addEventListener('focusin', (e) => {
+                focused = e.target.matches(':focus-visible') ? e.target.closest('li') : null;
+                wake();
+            });
+            view.addEventListener('focusout', () => { focused = null; wake(); });
+
+            // It can be dragged, swiped and thrown.
+            view.addEventListener('pointerdown', (e) => {
+                if (e.button) return;
+                wake();
+                held = { id: e.pointerId, from: e.clientX, x: e.clientX, t: e.timeStamp };
+                dragged = false;
+                v = 0;
+            });
+            view.addEventListener('pointermove', (e) => {
+                if (held?.id !== e.pointerId) return;
+                if (!dragged && Math.abs(e.clientX - held.from) < 6) return;
+                if (!dragged) {
+                    dragged = true;
+                    focused = null;
+                    held.x = e.clientX;
+                    view.setPointerCapture(e.pointerId);
+                }
+                const by = held.x - e.clientX, dt = Math.max(1, e.timeStamp - held.t) / 1000;
+                x += by;
+                v += (by / dt - v) * near(0.04, dt);
+                held.x = e.clientX;
+                held.t = e.timeStamp;
+            });
+            const release = (e) => {
+                if (held?.id !== e.pointerId) return;
+                // Held still before letting go: no throw.
+                v = dragged && e.timeStamp - held.t < 80 ? Math.max(-1400, Math.min(1400, v)) : 0;
+                held = null;
+                wake();
+            };
+            // On the window: a pointer can leave the row before it lets go.
+            window.addEventListener('pointerup', release);
+            window.addEventListener('pointercancel', release);
+            view.addEventListener('dragstart', (e) => e.preventDefault());
+            view.addEventListener('click', (e) => {
+                if (dragged && e.detail) e.preventDefault(); // the end of a drag, not a click
+            }, true);
+            view.addEventListener('wheel', (e) => {
+                if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+                e.preventDefault();
+                wake();
+                x += e.deltaX;
+            }, { passive: false });
+        }
+
         /* === INIT === */
         document.addEventListener('DOMContentLoaded', function () {
             updateYear();
             setupTheme();
+            setupContact();
+            setupPortfolio();
             updateButtonGroupRadii();
-            // Rows can change without the window changing: the icon kit and
-            // the web font both arrive after this and widen the buttons.
+            // Rows can change without the window changing: the web font may arrive
+            // after this and widen the buttons.
             if (window.ResizeObserver) {
                 const ro = new ResizeObserver(updateButtonGroupRadii);
                 document.querySelectorAll('.button-group').forEach(g => ro.observe(g));
