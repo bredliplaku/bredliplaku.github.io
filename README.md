@@ -45,6 +45,7 @@ Each tool has its own folder. These files are shared or used by the home page:
 |---|---|
 | [css/main.css](css/main.css) | Shared colors and components; its "APP FORMS" section is the Syllabase / Stando form style the tool pages opt into with `<body class="app-form">` |
 | [css/styles.css](css/styles.css), [js/scripts.js](js/scripts.js) | Home page layout and behavior |
+| [js/deck.js](js/deck.js) | The deck of cards on the home page, one group at a time; eriseldagoga.com loads this same file |
 | [js/city.js](js/city.js) | The city at the foot of the home and 404 pages: frame buildings that sway, yield and are repaired; a click beside the links sends a tremor |
 | [js/cat-companion.js](js/cat-companion.js) | The cat companion of every website (below) |
 | [js/holidays.js](js/holidays.js) | The holidays on every website, such as Christmas: snow, lights, the cat's Santa hat (below) |

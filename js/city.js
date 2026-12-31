@@ -102,7 +102,7 @@
         // The road goes over the button for the theme, where that is under the bridge
         const knob = document.getElementById('theme-toggle-icon')?.getBoundingClientRect().top - from;
         deck = clamp(knob > y - 90 ? y - knob + 7 : 0, small ? 24 : 30, 80);
-        goal = deck + (small ? 36 : clamp(room + 14 - deck, 36, 54)); // under the portfolio
+        goal = deck + (small ? 36 : clamp(room + 14 - deck, 36, 54)); // under the cards
         if (lay.size === size) { // the page above it changed: the city stays as it is
             top = Math.round(y) - ground;
             canvas.style.top = `${top}px`;
@@ -187,14 +187,15 @@
     }
 
     /* === THE GROUND ===
-       Where it is at x, across and up: a tremor is a short burst of waves on its way outwards. */
-    function shake(x) {
+       Where it is at x, across and up: a tremor is a short burst of waves on its way outwards. The
+       river gets only the slow part of it (soft): the quick one would cover it in ripples. */
+    function shake(x, soft) {
         let across = 0, up = 0;
         for (const q of tremors) {
             const s = time - q.t - Math.abs(x - q.x) / WAVE;
             if (s <= 0 || s > 5) continue;
-            const a = q.size * Math.min(1, s / 0.25) * Math.exp(-s * 1.05) / (1 + Math.abs(x - q.x) / 1500);
-            across += a * (6 * Math.sin(s * 5.1) + 3.6 * Math.sin(s * 9.7 + 1) + 1.6 * Math.sin(s * 19 + 2));
+            const a = q.size * (soft ? ease(Math.min(1, s / 0.5)) : Math.min(1, s / 0.25)) * Math.exp(-s * 1.05) / (1 + Math.abs(x - q.x) / 1500);
+            across += a * (6 * Math.sin(s * 5.1) + 3.6 * Math.sin(s * 9.7 + 1) + (soft ? 0 : 1.6 * Math.sin(s * 19 + 2)));
             up += a * (1.5 * Math.sin(s * 31 + x * 0.05) + 1.1 * Math.sin(s * 47 - x * 0.09));
         }
         return [across, up];
@@ -260,10 +261,12 @@
        water (q, px/s) runs down the slope of the surface. Its banks move with the ground, so that in
        a tremor it is left behind, piles up at one bank and runs to the other:
 
-           ∂q/∂t = -g ∂h/∂x - a(x, t) - r q,     ∂h/∂t = -d ∂q/∂x,     q = 0 at the banks
+           ∂q/∂t = -g ∂h/∂x - a(x, t) - r q + ν ∂²q/∂x²,     ∂h/∂t = -d ∂q/∂x,     q = 0 at the banks
 
+       All waves run at one speed here, so a short ripple would never spread out and vanish: ν, how
+       thick the water is, takes the short ones away within a second and leaves the long ones alone.
        Where it hits a bank or a pylon hard it splashes, and the drops make rings where they fall. */
-    const CELL = 3, SPEED = 105, FALL = 380;    // px; px/s: a wave on it; px/s²
+    const CELL = 3, SPEED = 105, FALL = 380, THICK = 90; // px; px/s: a wave on it; px/s²; px²/s
     const level = 5, TALL = 14;                 // px: its surface under the ground; no wave is higher, so that it stays in its bed
     let h = new Float32Array(0), q = h, drops = [], wet = false, high = 0;
     const hand = { x: 0, to: 0, force: 0, turn: 0 }; // the pointer in the water
@@ -275,6 +278,12 @@
     const breeze = x => calm.matches ? 0 : 0.7 * Math.sin(x * 0.075 - time * 1.5) + 0.5 * Math.sin(x * 0.043 + time * 1.1 + 2);
     const surface = i => TALL * Math.tanh(h[i] / TALL) + breeze(i * CELL);
     const splash = (x, up) => { if (drops.length < 90) drops.push({ x, y: ground + level, vx: (Math.random() - 0.5) * 70, vy: -up * (0.6 + 0.6 * Math.random()) }); };
+    // What falls in presses the water down there, deep px and about wide px to each side: never so narrow
+    // that a wave would be only a few cells long
+    function dent(x, deep, wide) {
+        const at = cell(x), reach = Math.ceil(3 * wide / CELL);
+        for (let i = Math.max(0, at - reach); i <= Math.min(h.length - 1, at + reach); i++) h[i] -= deep * Math.exp(-(((i - at) * CELL / wide) ** 2) / 2);
+    }
     // The pointer pushes the water to and fro, softly and over some width, so that waves roll away from
     // it: one for every so many px that it goes, and a few more after it stops
     function stir(dt) {
@@ -298,14 +307,19 @@
         if (shaking) { // how the ground speeds up, at every 12th place, and between them
             const e = 0.012, a = [];
             for (let i = 0; i <= n + 12; i += 12) {
-                const x = W / 2 - shore + i * CELL, now = shake(x)[0]; time += e; const next = shake(x)[0]; time -= 2 * e; const last = shake(x)[0]; time += e;
+                const x = W / 2 - shore + i * CELL, now = shake(x, true)[0]; time += e; const next = shake(x, true)[0]; time -= 2 * e; const last = shake(x, true)[0]; time += e;
                 a.push((next - 2 * now + last) / (e * e));
             }
             for (let i = 0; i <= n; i++) { const m = i / 12, j = Math.floor(m); push[i] = 1.05 * (a[j] + (a[j + 1] - a[j]) * (m - j)); }
         }
         const steps = Math.ceil(dt * SPEED / CELL / 0.7), t = dt / steps, k = SPEED * SPEED / FALL / CELL;
+        const thick = THICK * t / CELL ** 2, less = 1 - (0.75 + 0.1 * Math.max(0, high - 7)) * t; // high waves lose more
         for (let s = 0; s < steps; s++) {
-            for (let i = 1; i < n; i++) q[i] = (q[i] - t * (FALL * (h[i] - h[i - 1]) / CELL + push[i])) * (1 - 0.75 * t);
+            for (let i = 1, before = q[0]; i < n; i++) {
+                const now = q[i];
+                q[i] = (now + thick * (before - 2 * now + q[i + 1]) - t * (FALL * (h[i] - h[i - 1]) / CELL + push[i])) * less;
+                before = now;
+            }
             for (let i = 0; i < n; i++) h[i] -= t * k * (q[i + 1] - q[i]);
         }
         high = 0;
@@ -313,7 +327,7 @@
         if (time - shaken < 15) for (const x of [-shore + 3, shore - 3, -half, half]) if (h[cell(W / 2 + x)] > 6 && Math.random() < dt * 45) splash(W / 2 + x + (Math.random() - 0.5) * 9, 60 + 6 * Math.min(12, h[cell(W / 2 + x)]));
         for (const o of drops) {
             o.vy += FALL * dt; o.x += o.vx * dt; o.y += o.vy * dt;
-            if (o.vy > 0 && o.y > ground + level - surface(cell(o.x))) { o.gone = true; if (Math.abs(o.x - W / 2) < shore) for (let i = -2; i <= 2; i++) h[clamp(cell(o.x) + i, 0, n - 1)] += (i ? 0.35 : -1.1); }
+            if (o.vy > 0 && o.y > ground + level - surface(cell(o.x))) { o.gone = true; if (Math.abs(o.x - W / 2) < shore) dent(o.x, 0.45, 8); }
         }
         drops = drops.filter(o => !o.gone);
         wet = high > 0.12;
@@ -725,10 +739,9 @@
         }
     }, { passive: true });
     document.addEventListener('click', (e) => {
-        if (calm.matches || !e.detail || e.target.closest('a, button, .portfolio, #cat-companion, [role="dialog"]')) return;
+        if (calm.matches || !e.detail || e.target.closest('a, button, #cat-companion, [role="dialog"]')) return;
         if (Math.abs(e.pageX - W / 2) < shore && e.pageY - top > ground + level - 14) { // a stone into the river
-            const i = cell(e.pageX);
-            for (let k = -4; k <= 4; k++) h[clamp(i + k, 0, h.length - 1)] -= 9 * Math.exp(-k * k / 5);
+            dent(e.pageX, 9 * clamp(1.3 - high / 10, 0.2), 13);
             for (let k = 0; k < 7; k++) splash(e.pageX, 95);
             wet = true;
         }
