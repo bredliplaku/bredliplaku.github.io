@@ -38,10 +38,14 @@
      round element and a roof on any other. They glow and twinkle, softly.
    • The cat wears a Santa hat, and snow gathers on it until it moves (js/cat-companion.js).
 
-   It is all drawn on one canvas over the page, which clicks go through; the page itself is
-   drawn just as it was (its text too). A drift is soft puffs of snow, white on top and bluer
-   below; that takes some painting, so each has a small canvas of its own, painted again only when
-   its snow changes (picture), and a frame just copies them. The canvas is just above the page's content (LAYER) and
+   It is all drawn over the page, on canvases which clicks go through; the page itself is
+   drawn just as it was (its text too). What falls, and the pointer's heap, are on one that covers
+   the window. What lies on the page (drifts, lights, snowmen) is not on that one: a page scrolls
+   without waiting for scripts, so there it would lag behind. Each of those has a small canvas of
+   its own, placed on the page (put), which the browser itself scrolls along; one on a bar that
+   stays in place stays with the window (ride). A drift is soft puffs of snow, white on top and
+   bluer below; that takes some painting, so it is painted again only when its snow changes
+   (picture). All of it is just above the page's content (LAYER) and
    under everything that opens over it: dialogs, menus, dropdowns, notes, bars that stay in place.
    A menu that is part of the content (inside a tab, say) cannot be put above it, so its shape is
    cut out of the snow (menus). No snow settles on any of these, and behind a dialog that blurs
@@ -118,6 +122,7 @@ window.Holidays = window.Holidays || (() => {
         // The canvas's z-index: the content of these websites is at 2 at most, what opens over it higher.
         const LAYER = 3;
         const MENUS = 'dialog, [popover], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"]';
+        const AHEAD = 400;             // px: what is this close under the window (or half that above it) is there before it is scrolled to
         const BUDGET = 2.5;            // ms a frame for looking at the page
         const NO_SNOW = '[data-no-snow], [aria-hidden="true"], [aria-busy="true"], #cat-companion';
         const BULBS = ['#ff4343', '#ffc23a', '#2fcf6a', '#3d97ff'], BULB = 0.66; // their colours; their size, of 16 px
@@ -130,9 +135,12 @@ window.Holidays = window.Holidays || (() => {
         };
 
         let running = false, life = null;
-        let canvas = null, ctx = null, printStyle = null, W = 0, H = 0, dpr = 1, resized = true;
+        let canvas = null, ctx = null, printStyle = null, page = null, fixed = null, W = 0, H = 0, dpr = 1, resized = true;
         let dark = false, still = false, sprites = null, themeAt = 0;
-        let parts = [], flakes = 0, grave = [], melting = [], view = [], lit = [];
+        let parts = [], flakes = 0, grave = [], melting = [], near = [], view = [], lit = [];
+        let placed = new Map(), placing = new Map(); // the canvases on the page, and how each is placed: last frame's, and this one's
+        let holes = [];                // where the open menus are
+        const at = { x: 0, y: 0, dx: 0, dy: 0 }; // where the page's top left is in the window, and how far it went since the last frame
         const drifts = new Map();
         let menus = [], menusAt = 0, foundAt = 0, resting = false; // menus open now: { el, r (corner radius) }; behind a blur
         let host = null, men = [];     // the drift with the snowmen, and them: { x (from its left), k (size), s (0 gone to 1 standing) }
@@ -302,7 +310,7 @@ window.Holidays = window.Holidays || (() => {
                 this.el = el; this.n = 0; this.w = 0; this.cw = COL; this.x = 0; this.y = 0; this.py = 0;
                 this.h = new Float32Array(0); this.cap = this.h; this.open = new Uint8Array(0);
                 this.a = 0; this.b = 0; // where the flat of the edge begins and ends, px from its left
-                this.hidden = true; this.inView = false; this.blind = false; this.shake = 0; this.push = [0, 0];
+                this.hidden = true; this.inView = false; this.near = false; this.held = false; this.blind = false; this.shake = 0; this.push = [0, 0];
                 this.pic = null; this.look = null; this.seed = rand(0, 99); // its picture, and the snow as it was painted
                 this.shut = new Uint8Array(0);  // how often in a row a column was found without room
                 this.show = 0; this.k = 1; this.doubt = 0; // how much of it shows (0 to 1); how much wider its element is drawn; scans that did not want it
@@ -328,17 +336,18 @@ window.Holidays = window.Holidays || (() => {
                     if (oldN) this.h[i] = Math.min(this.cap[i], old[Math.min(oldN - 1, Math.floor(i * oldN / n))]);
                 }
             }
-            // Its picture is painted again only when its snow, its size or the page's colours have
-            // changed: shading is then nearly free, however many frames it is shown for.
+            // Its picture is painted again only when its snow, its size, the page's colours or a menu
+            // over it have changed: shading is then nearly free, however many frames it is shown for.
             picture() {
                 const { h, open, n, look } = this;
-                let same = look && look.n === n && look.w === this.w && look.sprites === sprites;
+                const cuts = over(this.x - PAD * this.k, this.y - OVER, (this.w + 2 * PAD) * this.k, OVER + UNDER), key = String(cuts);
+                let same = look && look.n === n && look.w === this.w && look.sprites === sprites && look.key === key;
                 for (let i = 0; same && i < n; i++) same = Math.abs(h[i] - look.h[i]) < 0.02 && open[i] === look.open[i];
                 if (same) return look.bare ? null : this.pic;
-                this.look = { n, w: this.w, sprites, h: h.slice(), open: open.slice(), bare: !h.some((v, i) => v >= 0.2 && open[i] !== 2) };
+                this.look = { n, w: this.w, sprites, key, h: h.slice(), open: open.slice(), bare: !h.some((v, i) => v >= 0.2 && open[i] !== 2) };
                 if (this.look.bare) return null;
                 this.pic ||= document.createElement('canvas');
-                paintDrift(this);
+                paintDrift(this, cuts);
                 return this.pic;
             }
             // How deep column i can be now.
@@ -499,7 +508,7 @@ window.Holidays = window.Holidays || (() => {
             const tag = el.localName;
             if (SKIP.has(tag) || FIELD.has(tag) || el instanceof SVGElement) return null;
             const r = el.getBoundingClientRect();
-            if (r.top < -200 || r.top > H + 400 || r.right < 0 || r.left > W) return null;
+            if (r.top < -AHEAD / 2 || r.top > H + AHEAD || r.right < 0 || r.left > W) return null;
             const had = drifts.has(el), st = judge(el, tag, r, s, had);
             if (typeof st === 'string') { if (had) s.gone.push({ el, hidden: st === 'hidden' }); return null; }
             return { el, r, st };
@@ -535,10 +544,11 @@ window.Holidays = window.Holidays || (() => {
             return true;
         }
         // An element's opacity with all it is in, the boxes round it that clip (a fixed one escapes
-        // those further out), and whether it is in something that opens over the page: on these
+        // those further out), whether it is in a fixed one (held: it stays while the page scrolls), and
+        // whether it is in something that opens over the page: on these
         // websites that is fixed and at z-index 1000 or more (a side menu at 1000 is not; what is
         // there and covers the window, a dialog's backdrop, is).
-        const TOP = { alpha: 1, clips: [], over: false };
+        const TOP = { alpha: 1, clips: [], held: false, over: false };
         function chain(e, memo) {
             if (!e || e === document.body || e === html) return TOP;
             let c = memo?.get(e);
@@ -547,7 +557,7 @@ window.Holidays = window.Holidays || (() => {
             const x = st.overflowX === 'hidden' || st.overflowX === 'clip', y = st.overflowY === 'hidden' || st.overflowY === 'clip';
             const clips = st.position === 'fixed' ? [] : up.clips;
             const over = up.over || (st.position === 'fixed' && (+st.zIndex > 1000 || (+st.zIndex === 1000 && covers(e))));
-            c = { alpha: up.alpha * +st.opacity, clips: x || y ? [...clips, { e, x, y }] : clips, over };
+            c = { alpha: up.alpha * +st.opacity, clips: x || y ? [...clips, { e, x, y }] : clips, held: up.held || st.position === 'fixed', over };
             memo?.set(e, c);
             return c;
         }
@@ -644,7 +654,7 @@ window.Holidays = window.Holidays || (() => {
                     if (sheltered(c.r.top, c.r.left, c.r.width, kept)) continue;
                     d = new Drift(c.el);
                     d.shape(c.r, c.st);
-                    d.x = c.r.left; d.y = d.py = c.r.top;
+                    d.x = c.r.left; d.y = d.py = c.r.top; d.held = chain(c.el, s.chain).held;
                     drifts.set(c.el, d);
                     kept.push(d);
                     sample(d, c.r);
@@ -662,8 +672,9 @@ window.Holidays = window.Holidays || (() => {
                 const [rl, rr] = corners(r, st);
                 // Round: a circle, its corners half its width and height.
                 const round = r.width > 0 && rl >= Math.min(r.width, r.height) * 0.45 && Math.abs(r.width - r.height) < r.width * 0.1;
-                const how = el.dataset.holidayDecor;
-                return { el, ring: how === 'ring' || (how !== 'roof' && round), rl, rr, seen: true, probed: -1e9 };
+                const how = el.dataset.holidayDecor, had = lit.find(L => L.el === el);
+                return Object.assign(had || { el, pic: document.createElement('canvas'), x: r.left, y: r.top, held: chain(el, s.chain).held, seen: true },
+                    { ring: how === 'ring' || (how !== 'roof' && round), rl, rr, probed: -1e9 });
             });
             placeMen();
         }
@@ -746,30 +757,56 @@ window.Holidays = window.Holidays || (() => {
             if (!d.hidden && (was || d.open[seen] === 2) && t - d.sampled > 0.2 && !sampleQueue.includes(d)) sampleQueue.push(d);
         }
 
+        // Where the page is in the window now. True if it has moved since this was last asked.
+        function origin() {
+            const o = page.getBoundingClientRect();
+            at.dx = o.left - at.x; at.dy = o.top - at.y; at.x = o.left; at.y = o.top;
+            return at.dx !== 0 || at.dy !== 0;
+        }
+        // Whether what o (a drift, lights) lies on goes along as the page scrolls, or stays where it is
+        // in the window (held: a fixed bar, or a sticky one that has stuck): seen by how it moved, r being where it is now.
+        function ride(o, r) {
+            if (Math.abs(at.dy) > 0.5) {
+                const by = r.top - o.y;
+                if (Math.abs(by - at.dy) < 0.5) o.held = false; else if (Math.abs(by) < 0.5) o.held = true;
+            }
+            o.x = r.left; o.y = r.top;
+        }
+        // Where the snow of an element that is going is: that moves with it, or with the page once it has gone.
+        function drag(d) {
+            if (d.el.isConnected) { const r = d.el.getBoundingClientRect(); if (r.width) { d.x = r.left; d.y = r.top; return; } }
+            if (!d.held) { d.x += at.dx; d.y += at.dy; }
+        }
         // Each frame: where every drift is now, whether its element is still to be seen, and
-        // which drifts are in the window.
+        // which drifts are in the window (view), or in it or close to it (near).
         function track(end, dt) {
-            view = [];
+            view = []; near = [];
+            origin();
+            for (const { d } of grave) drag(d);
+            for (const d of melting) drag(d);
             let probes = 0;
             const memo = new Map();
             for (const d of drifts.values()) {
                 if (!d.el.isConnected) { bury(d); continue; }
                 const r = d.el.getBoundingClientRect();
                 if (!r.width || !r.height) { bury(d); continue; }
-                d.py = d.y; d.x = r.left; d.y = r.top;
+                d.py = d.y; ride(d, r);
                 // A little wider or narrower (it grows under the pointer): its picture goes along.
                 if (Math.abs(r.width - d.w) > Math.max(1, d.w * 0.06)) d.shape(r, getComputedStyle(d.el));
                 d.k = r.width / d.w;
                 d.inView = r.top > -12 && r.top < H + 12 && r.right > 0 && r.left < W;
+                d.near = r.top > -AHEAD / 2 && r.top < H + AHEAD && r.right > 0 && r.left < W;
                 // Hidden (closed, collapsed, fading out): the snow bursts off. Looked at often
                 // while in the window, seldom while out of it.
                 if (t >= d.checked + (d.inView ? 0.12 : 0.8)) {
                     d.checked = t;
                     if (!shown(d.el, getComputedStyle(d.el), r, 0.75, memo)) { d.burst(); drifts.delete(d.el); continue; }
                 }
-                // It comes and goes softly, and where it has no room any more it melts.
-                d.show = clamp(d.show + (d.hidden || !d.inView ? -dt / 0.16 : dt / 0.5));
+                // It comes and goes softly (what is scrolled to is there already), and where it has
+                // no room any more it melts.
+                d.show = clamp(d.show + (d.hidden || !d.near ? -dt / 0.16 : d.inView ? dt / 0.5 : 1));
                 for (let i = 0; i < d.n; i++) if (!d.open[i] && d.h[i]) d.h[i] = d.h[i] < 0.2 ? 0 : d.h[i] * (1 - Math.min(1, dt * 3));
+                if (d.near) near.push(d);
                 if (!d.inView) continue;
                 // Come into the window with columns not yet tried: try them now.
                 if (d.blind && r.top >= 0 && r.top < H && !sampleQueue.includes(d)) { d.blind = false; sampleQueue.push(d); }
@@ -992,12 +1029,42 @@ window.Holidays = window.Holidays || (() => {
         }
 
         // ── Drawing ──
+        // Shows a canvas with its top left at (x, y) in the window, on the page, or in the window if
+        // what it belongs to (o) is held there; sx and sy: drawn wider and taller. One not put again
+        // in the next frame is taken away (draw). While the page scrolls nothing changes here: it is
+        // the browser that moves it.
+        function put(o, c, x, y, z, alpha = 1, sx = 1, sy = 1) {
+            const box = o.held ? fixed : page, px = window.devicePixelRatio || 1;
+            if (!o.held) { x -= at.x; y -= at.y; }
+            // Sharp, on whole pixels of the screen, unless it is growing or shrinking.
+            const whole = Math.abs(sx - 1) < 0.002, to = v => +(whole ? Math.round(v * px) / px : v).toFixed(3);
+            const css = 'position:absolute;left:0;top:0;margin:0;border:0;padding:0;background:transparent;max-width:none;max-height:none;pointer-events:none;transform-origin:0 0;'
+                + `z-index:${z};width:${c.width / dpr}px;height:${c.height / dpr}px;opacity:${+alpha.toFixed(3)};`
+                + `transform:translate(${to(x)}px,${to(y)}px)${whole ? '' : ` scale(${sx.toFixed(4)},${sy.toFixed(4)})`}`;
+            if (placed.get(c) !== css) c.style.cssText = css;
+            if (c.parentNode !== box) box.append(c);
+            placing.set(c, css);
+        }
+        // The open menus over the box at (x, y), w by h, in the window: [x, y, width, height, corner
+        // radius] of each, from its corner. And cutting them out of what is drawn there.
+        const over = (x, y, w, h) => holes.filter(b => b[0] < x + w && b[0] + b[2] > x && b[1] < y + h && b[1] + b[3] > y)
+            .map(b => [Math.round(b[0] - x), Math.round(b[1] - y), ...b.slice(2)]);
+        function cut(g, list) {
+            g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000';
+            for (const [x, y, w, h, r] of list) {
+                g.beginPath();
+                if (g.roundRect) g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); else g.rect(x, y, w, h);
+                g.fill();
+            }
+            g.globalCompositeOperation = 'source-over';
+        }
         // Lights on the marked elements: round them, or standing along the top edge. Only where
         // the element can be seen.
         function lights() {
             for (const L of lit) {
                 const r = L.el.getBoundingClientRect();
-                if (!r.width || r.bottom < -30 || r.top > H + 30) continue;
+                ride(L, r);
+                if (!r.width || r.bottom < -AHEAD / 2 || r.top > H + AHEAD) continue;
                 if (t - L.probed > 0.3) {
                     L.probed = t;
                     const x = (r.left + r.right) / 2, y = L.ring ? (r.top + r.bottom) / 2 : r.top + 2;
@@ -1009,57 +1076,66 @@ window.Holidays = window.Holidays || (() => {
                 // The element growing under the pointer (a transform) takes its lights along; how
                 // many there are goes by its size without that, or some would come and go.
                 const grown = L.el.offsetWidth ? r.width / L.el.offsetWidth : 1;
+                // Their canvas, with room for the glow: a square round the ring's middle, or a strip along
+                // the edge. (Its size goes in steps, so that it is not made anew all the time while growing.)
+                const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, R = Math.max(r.width, r.height) / 2 + 5;
+                const wide = L.ring ? 2 * Math.ceil((R + 26) / 8) * 8 : Math.ceil((r.width + 16) / 16) * 16, high = L.ring ? wide : 38;
+                const x = L.ring ? cx - wide / 2 : r.left - 8, y = L.ring ? cy - high / 2 : r.top - 26;
+                // Close to the window but not in it: they are only there, and do not twinkle.
+                if (placed.has(L.pic) && (r.bottom < -30 || r.top > H + 30)) { put(L, L.pic, x, y, 1); continue; }
+                const pw = Math.ceil(wide * dpr), ph = Math.ceil(high * dpr), g = L.pic.getContext('2d');
+                if (L.pic.width !== pw || L.pic.height !== ph) { L.pic.width = pw; L.pic.height = ph; }
+                g.setTransform(dpr, 0, 0, dpr, 0, 0);
+                g.clearRect(0, 0, wide, high);
                 if (L.ring) {
-                    const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, R = Math.max(r.width, r.height) / 2 + 5;
                     const n = clamp(Math.round(TAU * (Math.max(r.width, r.height) / grown / 2 + 5) / 18), 12, 40);
-                    ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); wire();
+                    g.beginPath(); g.arc(cx - x, cy - y, R, 0, TAU); wire(g);
                     for (let k = 0; k < n; k++) {
                         const a = k / n * TAU - Math.PI / 2;
-                        bulb(cx + R * Math.cos(a), cy + R * Math.sin(a), a - Math.PI / 2 + (k % 2 ? 0.14 : -0.14), j++);
+                        bulb(g, cx - x + R * Math.cos(a), cy - y + R * Math.sin(a), a - Math.PI / 2 + (k % 2 ? 0.14 : -0.14), j++);
                     }
                 } else {
-                    const x0 = r.left + Math.max(10, L.rl * 0.75), x1 = r.right - Math.max(10, L.rr * 0.75), y = r.top - 0.5;
+                    const x0 = r.left - x + Math.max(10, L.rl * 0.75), x1 = r.right - x - Math.max(10, L.rr * 0.75), y0 = r.top - y - 0.5;
                     if (x1 - x0 < 30) continue;
-                    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); wire();
+                    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y0); wire(g);
                     const n = Math.max(2, Math.round((x1 - x0) / grown / 22));
-                    for (let k = 0; k <= n; k++) bulb(x0 + (x1 - x0) * k / n, y + 1, Math.PI + (k % 2 ? 0.2 : -0.2), j++);
+                    for (let k = 0; k <= n; k++) bulb(g, x0 + (x1 - x0) * k / n, y0 + 1, Math.PI + (k % 2 ? 0.2 : -0.2), j++);
                 }
+                cut(g, over(x, y, wide, high));
+                put(L, L.pic, x, y, 1);
             }
         }
-        function wire() {
-            ctx.lineWidth = 1; ctx.lineCap = 'round';
-            ctx.strokeStyle = dark ? 'rgba(70, 102, 78, 0.9)' : 'rgba(30, 62, 40, 0.85)';
-            ctx.stroke();
+        function wire(g) {
+            g.lineWidth = 1; g.lineCap = 'round';
+            g.strokeStyle = dark ? 'rgba(70, 102, 78, 0.9)' : 'rgba(30, 62, 40, 0.85)';
+            g.stroke();
         }
         // A bulb at (x, y), its socket there, turned by a (0: hanging straight down). Each twinkles
         // in its own time, and a slow wave runs along the string.
-        function bulb(x, y, a, i) {
+        function bulb(g, x, y, a, i) {
             const c = i % BULBS.length;
             const b = still ? 0.9 : clamp(0.62 + 0.3 * Math.sin(t * (0.8 + (i * 0.37) % 0.9) + i * 2.1) + 0.14 * Math.sin(t * 1.3 - i * 0.55), 0.2, 1);
             const cos = Math.cos(a) * BULB, sin = Math.sin(a) * BULB;
-            ctx.setTransform(dpr * cos, dpr * sin, -dpr * sin, dpr * cos, dpr * x, dpr * y);
-            ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
-            ctx.globalAlpha = b * (dark ? 0.8 : 0.42);
-            ctx.drawImage(sprites.glow[c], -20, -10, 40, 40);
-            ctx.globalCompositeOperation = 'source-over';
-            ctx.globalAlpha = 0.5 + 0.5 * b;
-            ctx.drawImage(sprites.bulb[c], -8, -1, 16, 16);
-            ctx.globalAlpha = 1;
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            g.setTransform(dpr * cos, dpr * sin, -dpr * sin, dpr * cos, dpr * x, dpr * y);
+            g.globalCompositeOperation = dark ? 'lighter' : 'source-over';
+            g.globalAlpha = b * (dark ? 0.8 : 0.42);
+            g.drawImage(sprites.glow[c], -20, -10, 40, 40);
+            g.globalCompositeOperation = 'source-over';
+            g.globalAlpha = 0.5 + 0.5 * b;
+            g.drawImage(sprites.bulb[c], -8, -1, 16, 16);
+            g.globalAlpha = 1;
+            g.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
         function drawDrifts() {
             // (One whose element has just gone stays until it is taken over, or bursts.)
-            for (const d of melting.length || grave.length ? view.concat(melting, grave.map(q => q.d)) : view) {
+            for (const d of melting.length || grave.length ? near.concat(melting, grave.map(q => q.d)) : near) {
                 const pic = d.show > 0 && d.picture(), j = d.shake > 0 ? 1.3 * Math.sin(t * 95) : 0;
-                if (!pic) continue;
-                ctx.globalAlpha = still ? 1 : d.show;
-                ctx.drawImage(pic, d.x + j - PAD * d.k, d.y - OVER, pic.width / dpr * d.k, pic.height / dpr);
+                if (pic) put(d, pic, d.x + j - PAD * d.k, d.y - OVER, 0, still ? 1 : d.show, d.k);
             }
-            ctx.globalAlpha = 1;
         }
         // A drift, on its own canvas: its edge at y OVER, its left end at x PAD. A smooth body that
         // hangs a little over the edge, and soft puffs of all sizes along its top, lit from the top left.
-        function paintDrift(d) {
+        function paintDrift(d, cuts) {
             const c = d.pic, w = Math.ceil((d.w + 2 * PAD) * dpr), tall = Math.ceil((OVER + UNDER) * dpr);
             if (c.width !== w || c.height !== tall) { c.width = w; c.height = tall; }
             const g = c.getContext('2d'), shape = new Path2D(), puffs = [];
@@ -1125,18 +1201,29 @@ window.Holidays = window.Holidays || (() => {
             // Its shadow on what it lies on.
             g.globalCompositeOperation = 'destination-over';
             g.translate(0, 1.7); g.fillStyle = dark ? 'rgba(0, 0, 0, 0.38)' : 'rgba(38, 60, 98, 0.17)'; g.fill(shape);
-            g.globalCompositeOperation = 'source-over';
+            g.setTransform(dpr / d.k, 0, 0, dpr, 0, 0);
+            cut(g, cuts);
         }
         function drawMen(dt) {
-            if (!host || host.hidden || !host.inView || drifts.get(host.el) !== host) return;
+            if (!host || host.hidden || !host.near || drifts.get(host.el) !== host) return;
             men.forEach((m, j) => {
                 const i = clamp(Math.floor(m.x / host.cw), 1, host.n - 2);
                 const deep = host.open[i] === 1 ? Math.max(host.h[i - 1], host.h[i], host.h[i + 1]) : 0;
                 const up = deep > (m.s > 0.5 ? 0.7 : 1.7) ? 1 : 0;
                 m.s = still ? up : m.s + (up - m.s) * Math.min(1, dt * 5);
                 if (m.s < 0.03) return;
-                const s = 40 * m.k * m.s;
-                ctx.drawImage(sprites.man[j], host.x + m.x - s / 2, host.y - deep * 0.45 - s * 0.95, s, s);
+                const k = m.k * m.s, s = 40 * k, x = host.x + m.x - s / 2, y = host.y - deep * 0.45 - s * 0.95;
+                const cuts = over(x, y, s, s), key = String(cuts);
+                if (m.from !== sprites.man[j] || m.key !== key) {
+                    m.from = sprites.man[j]; m.key = key;
+                    m.pic ||= document.createElement('canvas');
+                    m.pic.width = m.from.width; m.pic.height = m.from.height;
+                    const g = m.pic.getContext('2d');
+                    g.drawImage(m.from, 0, 0);
+                    g.setTransform(dpr / k, 0, 0, dpr / k, 0, 0);
+                    cut(g, cuts);
+                }
+                put(host, m.pic, x, y, 2, 1, k, k);
             });
         }
         function drawParts() {
@@ -1167,21 +1254,16 @@ window.Holidays = window.Holidays || (() => {
         function draw(dt) {
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             ctx.clearRect(0, 0, W, H);
-            drawDrifts();
+            holes = menus.map(({ el, r }) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height, r]; }).filter(b => b[2] && b[3]);
             lights();
+            drawDrifts();
             drawMen(dt);
+            // What was there and was not put again goes.
+            for (const c of placed.keys()) if (!placing.has(c)) c.remove();
+            [placed, placing] = [placing, placed]; placing.clear();
             drawParts();
             drawHeap();
-            // The open menus cut out.
-            ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000';
-            for (const { el, r } of menus) {
-                const b = el.getBoundingClientRect();
-                if (!b.width || !b.height) continue;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(b.left, b.top, b.width, b.height, Math.min(r, b.width / 2, b.height / 2)); else ctx.rect(b.left, b.top, b.width, b.height);
-                ctx.fill();
-            }
-            ctx.globalCompositeOperation = 'source-over';
+            cut(ctx, holes); // the open menus
         }
 
         // ── Frames ──
@@ -1200,11 +1282,17 @@ window.Holidays = window.Holidays || (() => {
             // The pointer's snow keeps up with it on every frame; the rest does not need to.
             if (last && now - last < FRAME && !(cur.heap.length && now - cur.at < 60)) { raf = requestAnimationFrame(frame); return; }
             if (now > menusAt) { foundAt = now; menusAt = now + 300; findMenus(); }
-            if (resting) { last = now; raf = requestAnimationFrame(frame); return; }
+            if (resting) {
+                last = now;
+                // It stands still, but on the page: a dialog may hold that in place in a way that moves it.
+                if (origin()) { [...near, ...melting, ...grave.map(q => q.d)].forEach(drag); draw(0); }
+                raf = requestAnimationFrame(frame);
+                return;
+            }
             const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
             last = now; t += dt;
             const end = now + BUDGET;
-            if (!canvas.isConnected) html.append(canvas);
+            if (!canvas.isConnected) html.append(page, fixed, canvas);
             if (resized) { resized = false; size(); }
             if (now > themeAt) { theme(); themeAt = now + 1000; }
             track(end, dt);
@@ -1212,10 +1300,7 @@ window.Holidays = window.Holidays || (() => {
             if (scanning) scanStep(end);
             for (const d of view) if (d.shake > 0 && (d.shake -= dt) <= 0) d.loosen(0, d.n - 1, d.push[0], d.push[1], 1);
             if (!still) { pointer(dt, now); fall(dt); }
-            for (const d of melting) {
-                d.show -= dt / 0.7;
-                if (d.el.isConnected) { const r = d.el.getBoundingClientRect(); d.x = r.left; d.y = r.top; }
-            }
+            for (const d of melting) d.show -= dt / 0.7;
             melting = melting.filter(d => d.show > 0);
             draw(dt);
             raf = requestAnimationFrame(frame);
@@ -1231,7 +1316,17 @@ window.Holidays = window.Holidays || (() => {
             printStyle = document.createElement('style');
             printStyle.textContent = '@media print { .holiday-canvas { display: none !important; } }';
             document.head.append(printStyle);
-            html.append(canvas);
+            // What lies on the page: a box on it, which scrolls with it, and one that stays in the window.
+            // (Contained: what is in them never makes the page longer or wider.)
+            [page, fixed] = ['absolute', 'fixed'].map(how => {
+                const box = document.createElement('div');
+                box.className = 'holiday-canvas';
+                box.setAttribute('aria-hidden', 'true');
+                box.style.cssText = `position:${how};left:0;top:0;width:100%;height:0;pointer-events:none;z-index:${LAYER};margin:0;border:0;padding:0;overflow:visible;contain:layout;`;
+                return box;
+            });
+            html.append(page, fixed, canvas);
+            origin();
             ctx = canvas.getContext('2d');
             const on = { signal: life.signal, passive: true, capture: true };
             window.addEventListener('resize', () => { resized = true; movedAt = t; soon(); }, on);
@@ -1289,8 +1384,9 @@ window.Holidays = window.Holidays || (() => {
                 running = false;
                 life?.abort();
                 cancelAnimationFrame(raf);
-                canvas?.remove(); printStyle?.remove();
-                canvas = ctx = printStyle = null;
+                canvas?.remove(); page?.remove(); fixed?.remove(); printStyle?.remove();
+                canvas = ctx = printStyle = page = fixed = null;
+                placed.clear();
             },
             get state() {
                 return { flakes, falling: parts.length - flakes, drifts: drifts.size, inView: view.length, onPointer: cur.heap.length, lights: lit.length, snowmen: host ? men.filter(m => m.s > 0.5).length : 0 };

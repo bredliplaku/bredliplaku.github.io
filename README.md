@@ -120,6 +120,8 @@ more entry in the script's `HOLIDAYS` list. There is one so far:
   picture), short of any rounded corner. What is close under one with snow is
   sheltered by it, and what lies inside a card, a button or a field gets none; there
   are about six in a window at most. What has snow keeps it as the page is scrolled.
+  Drifts, lights and snowmen are placed on the page, not on the canvas the flakes fall
+  on, so that they scroll with it and never lag behind.
 - **The city** on this website's home page has snow on its roofs, and shakes it off
   in a tremor; it dissolves in the river, and in the sea on eriseldagoga.com. A script
   that draws on a canvas joins in with `Holidays.places` and `Holidays.scatter` (see
