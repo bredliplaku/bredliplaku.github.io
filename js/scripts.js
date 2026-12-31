@@ -400,13 +400,139 @@
             });
         }
 
+        /* === THE DECK ===
+           Where a finger is what points (.swipes), the groups are one window of cards that scrolls
+           (css/styles.css): this gives it the places where a swipe comes to rest (every group, and in
+           one with more than three cards every card down to the last three), makes what goes over an
+           edge smaller and fainter, and adds the arrows. */
+        function setupDeck() {
+            const deck = document.querySelector('.home .button-groups');
+            if (!deck) return;
+            const page = document.documentElement;
+            const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+            const clamp = (v) => Math.max(0, Math.min(1, v));
+            deck.querySelectorAll('.drawer-toggle').forEach((b) => b.replaceWith(b.textContent)); // nothing to close here
+
+            // For the eye and the finger: a screen reader and the keyboard go from link to link.
+            const arrows = document.createElement('div');
+            arrows.className = 'deck-arrows';
+            arrows.setAttribute('aria-hidden', 'true');
+            arrows.innerHTML = [['up', 'M2 6 12 2 22 6'], ['down', 'M2 2 12 6 22 2']].map(([way, d]) =>
+                `<button type="button" class="deck-arrow ${way}" tabindex="-1"><svg viewBox="0 0 24 8"><path d="${d}"/></svg></button>`).join('');
+            deck.prepend(arrows);
+            const [up, down] = arrows.children;
+
+            const groups = [...deck.querySelectorAll('section')].map((box) => ({
+                box, title: { el: box.querySelector('.group-title') },
+                cards: [...box.querySelectorAll('.button-group a, .portfolio li')].map((el) => ({ el })),
+                rests: [],
+            }));
+            let stops = [];                 // px: how far it is scrolled at each place to rest
+            let from = 0, to = 0, view = 0; // px: the first card's top and the last one's bottom in the window; how much goes by at once
+
+            const measure = () => {
+                const first = groups[0], edge = first.box.offsetTop;
+                view = first.box.offsetHeight;
+                from = edge + first.title.el.offsetHeight;
+                to = edge + view;
+                stops = [];
+                for (const g of groups) {
+                    const start = g.box.offsetTop, list = g.cards[0].el.parentElement;
+                    const more = Math.max(0, g.box.offsetHeight - view), gap = parseFloat(getComputedStyle(list).rowGap) || 0;
+                    const wide = g.cards[0].el.offsetWidth * 1.5 < list.offsetWidth; // a grid
+                    const across = wide ? Math.round(list.offsetWidth / g.cards[0].el.offsetWidth) : 1;
+                    let y = start + g.title.el.offsetHeight;
+                    g.cards.forEach((c, i) => {     // not offsetTop: a card that stays at the edge has another
+                        c.h = c.el.offsetHeight;
+                        c.y = y;
+                        if ((i + 1) % across === 0) y += c.h + gap;
+                    });
+                    g.title.y = start;
+                    g.title.h = g.title.el.offsetHeight;
+                    // It goes when the last card does
+                    g.title.goes = start - edge + more + view - g.title.h - g.cards.at(-1).h;
+                    const at = [...new Set(g.cards.map((c) => c.y - g.cards[0].y))].filter((v) => v < more - 1).concat(more);
+                    if (at.join() !== g.rests.join()) {
+                        g.box.querySelectorAll('.deck-stop').forEach((s) => s.remove());
+                        for (const v of at) {
+                            const stop = document.createElement('i');
+                            stop.className = 'deck-stop';
+                            stop.style.top = `${v}px`;
+                            stop.setAttribute('aria-hidden', 'true');
+                            g.box.append(stop);
+                        }
+                        g.rests = at;
+                    }
+                    stops.push(...at.map((v) => start - edge + v));
+                }
+                // Down to the end of the page, unless it is the page that has to be scrolled there
+                const end = page.scrollHeight, top = deck.getBoundingClientRect().top - page.getBoundingClientRect().top;
+                const reach = end > window.innerHeight + 1 ? 0 : Math.max(0, Math.floor(end - top - to - 24));
+                deck.style.setProperty('--reach', `${reach}px`);
+                paint();
+            };
+
+            const fade = (c, gone) => {
+                gone = gone < 0.04 ? 0 : clamp(gone); // at rest a card can be a px off its place
+                if (gone === c.gone) return;
+                c.gone = gone;
+                c.el.style.opacity = gone ? 1 - gone : '';
+                c.el.style.transform = gone && !calm.matches ? `scale(${1 - 0.14 * gone})` : '';
+                c.el.style.pointerEvents = gone > 0.4 ? 'none' : ''; // no tap on what is not to be seen
+            };
+            const paint = () => {
+                const at = deck.scrollTop;
+                groups.forEach((g, i) => {
+                    const last = i === groups.length - 1;
+                    fade(g.title, Math.max(last ? 0 : (at - g.title.goes) / 18, (g.title.y - at + g.title.h - to) / g.title.h));
+                    for (const c of g.cards) fade(c, Math.max((from - (c.y - at)) / c.h, (c.y - at + c.h - to) / c.h));
+                });
+                // The arrows are out of the way while cards go by
+                arrows.style.opacity = clamp(1.2 - Math.min(...stops.map((s) => Math.abs(s - at))) / 24);
+                up.hidden = at < stops[0] + view / 3;
+                down.hidden = at > stops.at(-1) - view / 3;
+            };
+            let asked = 0;
+            deck.addEventListener('scroll', () => {
+                asked ||= requestAnimationFrame(() => { asked = 0; paint(); });
+            }, { passive: true });
+
+            const go = (y) => deck.scrollTo({ top: y, behavior: calm.matches ? 'auto' : 'smooth' });
+            down.addEventListener('click', () => {
+                const next = stops.filter((s) => s > deck.scrollTop + 4);
+                if (next.length) go(next.findLast((s) => s <= deck.scrollTop + view + 4) ?? next[0]);
+            });
+            up.addEventListener('click', () => {
+                const before = stops.filter((s) => s < deck.scrollTop - 4);
+                if (before.length) go(before.find((s) => s >= deck.scrollTop - view - 4) ?? before.at(-1));
+            });
+            // The keyboard's link comes into the window.
+            deck.addEventListener('focusin', (e) => {
+                const c = groups.flatMap((g) => g.cards).find((o) => o.el.contains(e.target));
+                const seen = (s) => c.y - s >= from - 2 && c.y - s + c.h <= to + 2;
+                if (c && !seen(deck.scrollTop)) go(stops.find(seen) ?? stops[0]);
+            });
+
+            measure();
+            if (window.ResizeObserver) {
+                const ro = new ResizeObserver(measure);
+                ro.observe(document.body);
+                groups.forEach((g) => ro.observe(g.box));
+            }
+            window.addEventListener('resize', measure);
+        }
+
         /* === INIT === */
         document.addEventListener('DOMContentLoaded', function () {
             updateYear();
             setupTheme();
             setupContact();
-            setupDrawers();
-            setupPortfolio();
+            if (document.documentElement.classList.contains('swipes')) {
+                setupDeck();
+            } else {
+                setupDrawers();
+                setupPortfolio();
+            }
             updateButtonGroupRadii();
             // Rows can change without the window changing: the web font may arrive
             // after this and widen the buttons.

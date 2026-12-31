@@ -91,7 +91,7 @@
         const page = document.documentElement, wide = page.clientWidth, from = page.getBoundingClientRect().top;
         const end = Math.floor(footer.getBoundingClientRect().bottom - from), view = pole.offsetHeight;
         const y = copyright.getBoundingClientRect().top - from - 15, below = end - Math.round(y);
-        const strip = document.getElementById('portfolio'), small = wide < 700;
+        const strip = page.classList.contains('swipes') ? null : document.getElementById('portfolio'), small = wide < 700; // in the deck it moves
         const room = strip ? y - (strip.getBoundingClientRect().bottom - from) : 90;
         const high = small ? clamp(84 + (view - 664) * 0.28, 74, 134) : clamp(view * 0.44, 200, 400);
         const tall = high + (small ? 26 : 70);
