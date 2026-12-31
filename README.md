@@ -46,7 +46,8 @@ Each tool has its own folder. These files are shared or used by the home page:
 | [css/main.css](css/main.css) | Shared colors and components; its "APP FORMS" section is the Syllabase / Stando form style the tool pages opt into with `<body class="app-form">` |
 | [css/styles.css](css/styles.css), [js/scripts.js](js/scripts.js) | Home page layout and behavior |
 | [js/deck.js](js/deck.js) | The deck of cards on the home page, one group at a time; eriseldagoga.com loads this same file |
-| [js/city.js](js/city.js) | The city at the foot of the home and 404 pages: frame buildings that sway, yield and are repaired; a click beside the links sends a tremor |
+| [js/city.js](js/city.js) | The city at the foot of the home and 404 pages: Shkodra, with frame buildings, towers and the Mesi bridge that sway, yield and are repaired; a click beside the links sends a tremor (below) |
+| [js/city-previous.js](js/city-previous.js) | The city that was there before, kept to switch back; no page loads it |
 | [js/cat-companion.js](js/cat-companion.js) | The cat companion of every website (below) |
 | [js/holidays.js](js/holidays.js) | The holidays on every website: snow and lights at Christmas, and one small decoration for each of the others (below) |
 | [miscellaneous/](miscellaneous/) | Site assets: the logo (`logo.svg`; `logo.png` without a background, `logo-background.png` with one; `badge` is the one-colour version) and `fonts/`, the web fonts of the home and 404 pages |
@@ -104,6 +105,24 @@ attribute's value: `data-stando-cat="vector"` or `data-teaching-cat="vector"`
 (eriseldagoga.com's attendance and teaching pages, and `syllabase.al/egoga/`, do).
 Without a value it gets the app's own, pixel.
 
+### 🌉 The city
+
+[js/city.js](js/city.js) draws Shkodra at the foot of the home and 404 pages, as seen
+from the river Kir looking west: the south is on the left, the north on the right.
+
+- **The order** is the one on the map (OpenStreetMap). From left to right: the Lead
+  Mosque, the castle, Idromeno's house, Gjuhadol and Saint Stephen's cathedral; the
+  Mesi bridge; the Ebu Beker mosque, the English tower, the Orthodox cathedral and the
+  houses of the Pedonale. A narrow window shows the middle of it.
+- **Churches and mosques**: as many of one as of the other at every width of the
+  window, equally high beside the bridge, and with the same snow. The Lead Mosque and
+  the Orthodox cathedral come only together, where both fit (`both` in `lay()`).
+- **What moves it**: the pointer pushes the houses and the blocks of flats; the churches,
+  the mosques, the towers and the bridge are too heavy for it, and move only in a
+  tremor. The castle stands on rock and never moves.
+- **Switching back**: load [js/city-previous.js](js/city-previous.js) instead of
+  `js/city.js` in [index.html](index.html) and [404.html](404.html).
+
 ### 🎄 Holidays
 
 [js/holidays.js](js/holidays.js) is the one copy of the holidays, loaded by every
@@ -153,8 +172,9 @@ more entry in the script's `HOLIDAYS` list, and what it looks like one more in `
   are about six in a window at most. What has snow keeps it as the page is scrolled.
   Drifts, lights and snowmen are placed on the page, not on the canvas the flakes fall
   on, so that they scroll with it and never lag behind.
-- **The city** on this website's home page has snow on its roofs, and shakes it off
-  in a tremor; it dissolves in the river, and in the sea on eriseldagoga.com. A script
+- **The city** on this website's home page has snow on everything that has a top
+  (roofs, domes, towers, the bridge and the castle), and shakes it off in a tremor; it
+  dissolves in the river, and in the sea on eriseldagoga.com. A script
   that draws on a canvas joins in with `Holidays.places` and `Holidays.scatter` (see
   the top of the file).
 - Only what can be seen gets snow. What appears (a module opened, say) gets a
