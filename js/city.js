@@ -9,10 +9,13 @@
      plastic hinges form at the ends of its beams (and at the foot of the columns): yellow,
      orange, red. The strength goes with the storey shear, so that they spread over the height
      and no storey is the soft one. No building ever falls; when it is quiet they are repaired.
+   • The frames tick as they yield, softly, and less and less: the sound is made here too, and the
+     button beside the one for the theme turns it off.
    • Under the bridge is a river. A tremor throws it from bank to bank, and a pointer that moves
      through it sends waves out.
    • The cat companion sits on a roof on the right, and is very heavy: its building sways slowly,
      and the cat with it. Its words stay where they are.
+   • At Christmas snow gathers on the roofs until they are shaken, and the river dissolves it.
    • In the dark theme the windows are lit and the cars have lights.
 
    It is one canvas behind the page, which clicks go through; it is made here, so without scripts
@@ -80,7 +83,7 @@
             wall: kind > 0.8 ? Math.floor(rnd() * bays) : -1,
             phase: rnd() * TAU, delay: 0, up: 1, mass: 1, // of the roof; a storey is 1
             u: new Float32Array(n + 1), v: new Float32Array(n + 1), p: new Float32Array(n + 1), most: new Float32Array(n + 1),
-            s: new Float32Array(n + 1), r: new Float32Array(n + 1),
+            s: new Float32Array(n + 1), r: new Float32Array(n + 1), bends: new Uint8Array(n + 1), // which yield just now
             lights: Array.from({ length: n * bays }, () => ({ on: rnd() < 0.42, a: 0, k: 0.45 + 0.55 * rnd() })),
             stirred: false,
         };
@@ -91,8 +94,8 @@
         const page = document.documentElement, wide = page.clientWidth, from = page.getBoundingClientRect().top;
         const end = Math.floor(footer.getBoundingClientRect().bottom - from), view = pole.offsetHeight;
         const y = copyright.getBoundingClientRect().top - from - 15, below = end - Math.round(y);
-        const strip = page.classList.contains('swipes') ? null : document.getElementById('portfolio'), small = wide < 700; // in the deck it moves
-        const room = strip ? y - (strip.getBoundingClientRect().bottom - from) : 90;
+        const links = document.querySelector('.home .button-groups'), small = wide < 700; // reaches on over the city (js/scripts.js)
+        const room = links ? y - (links.getBoundingClientRect().bottom - from - (parseFloat(links.style.getPropertyValue('--reach')) || 0)) : 90;
         const high = small ? clamp(84 + (view - 664) * 0.28, 74, 134) : clamp(view * 0.44, 200, 400);
         const tall = high + (small ? 26 : 70);
         const size = [wide, Math.round(tall), below].join();
@@ -142,6 +145,7 @@
             if (b) crane = { b, x: b.x + b.w + 9, h: Math.min(b.h + 52, ground - 14), jib: 92, a: 0.06, va: 0, last: 0 };
         }
         welcome();
+        roof(small);
         const rnd = chance(SEED + 9);
         cars = Array.from({ length: Math.round(clamp(W / 190, 3, 9)) }, () => ({ x: rnd() * W, v: (24 + rnd() * 26) * scale * (rnd() < 0.5 ? -1 : 1) }));
         sharp = 0;
@@ -214,9 +218,10 @@
                     if (i <= n) {
                         const d = u[i] - u[i - 1], e = d - p[i];
                         if (Math.abs(e) > yields[i]) {
+                            if (!b.bends[i]) { b.bends[i] = 1; crack(b.x + b.w / 2, Math.abs(d) / yields[i]); }
                             p[i] = d - Math.sign(e) * yields[i];
                             most[i] = Math.max(most[i], Math.min(5, Math.abs(d) / yields[i]));
-                        }
+                        } else if (Math.abs(e) < yields[i] * 0.8) b.bends[i] = 0;
                         f = k * ((1 - HARD) * (d - p[i]) + HARD * d) + c * (v[i] - v[i - 1]);
                     }
                     if (i > 1) v[i - 1] += ((f - below) / (i > n ? b.mass : 1) - 0.25 * v[i - 1]) * STEP;
@@ -232,6 +237,7 @@
                 }
                 much = Math.max(much, Math.abs(u[i]), Math.abs(v[i]) * 0.1, most[i]);
             }
+            shed(b, dt);
             b.stirred = shaking || much > 0.08;
             if (!b.stirred) { u.fill(0); v.fill(0); p.fill(0); most.fill(0); }
         }
@@ -350,6 +356,138 @@
         g.fill();
     }
 
+    /* === THE SNOW ===
+       At Christmas (js/holidays.js, whose flakes these are) it lies on the roofs, as columns of COL px:
+       one that comes down there makes it deeper, and a roof that is shaken fast throws it off. */
+    const COL = 4;
+    let roofs = [];
+    const snowing = () => document.documentElement.dataset.holiday === 'christmas';
+    function roof(small) {
+        roofs = homes.flatMap((b) => [[b.n, b.from, b.to], [b.step, 0, b.step < b.n ? b.from : 0], [b.step, b.to, b.step < b.n ? b.bays : b.to]]
+            .filter(([, from, to]) => to > from).map(([i, from, to]) => {
+                const w = (to - from) * b.bw, n = Math.max(3, Math.round(w / COL)), deep = small ? 4.6 : 6.4;
+                // Not so deep at its ends; it has been snowing for a while already.
+                const cap = Float32Array.from({ length: n }, (_, k) => deep * Math.min(1, 0.35 + 0.3 * Math.min(k, n - 1 - k)) * (0.8 + 0.4 * Math.random()));
+                return { b, i, x: b.x + from * b.bw, w, cap, h: cap.map((c) => c * (calm.matches ? 0.8 : 0.35)), y: 0, bare: 0 };
+            }));
+    }
+    // A flake that falls from was to y (px in the window)
+    window.Holidays?.places?.add((x, y, was, area, near) => {
+        const up = window.scrollY - top, now = y + up, X = x + window.scrollX;
+        if (now < 0 || calm.matches) return;
+        if (near) for (const r of roofs) {
+            const k = Math.floor((X - r.x - r.b.s[r.i]) / r.w * r.h.length);
+            if (k < 0 || k >= r.h.length || !r.y || time < r.bare || was + up > r.y || now < r.y - r.h[k]) continue;
+            for (let j = -3; j <= 3; j++) if (r.h[k + j] !== undefined) r.h[k + j] = Math.min(r.cap[k + j], r.h[k + j] + area / COL * [0.22, 0.18, 0.12, 0.09][Math.abs(j)]);
+            return 'stays';
+        }
+        if (now > ground + (Math.abs(X - W / 2) < shore - 4 ? level - surface(cell(X)) : 0)) return 'melts';
+    });
+    function shed(b, dt) {
+        if (!snowing()) return;
+        for (const r of roofs) {
+            const v = b.v[r.i], much = r.b === b ? (Math.abs(v) - (b === seat ? 9 : 16)) / 9 : 0;
+            if (much <= 0) continue;
+            if (b === seat) window.CatCompanion.mascot?.shed?.();
+            const lumps = [];
+            for (let k = 0; k < r.h.length; k += 4) {
+                if (Math.random() > dt * much) continue;
+                let area = 0;
+                for (let j = k; j < Math.min(k + 4, r.h.length); j++) { area += r.h[j] * COL; r.h[j] = 0; }
+                for (let n = Math.ceil(area / 16), j = 0; area > 3 && j < n; j++) lumps.push({
+                    x: r.x + b.s[r.i] + (k + 4 * Math.random()) * COL - window.scrollX, y: top + r.y - 2 - window.scrollY,
+                    vx: v * 0.8 + (Math.random() - 0.5) * 50, vy: -15 - 45 * Math.random(), r: Math.sqrt(area / n / Math.PI),
+                });
+            }
+            if (lumps.length) { r.bare = time + 1.2; window.Holidays.scatter(lumps); } // none stays on it for a moment
+        }
+    }
+    function snow(night, built) {
+        g.beginPath();
+        for (const r of roofs) {
+            const { b, h, w } = r, n = h.length, x = r.x + b.s[r.i], step = w / n;
+            r.y = built(b) >= r.i ? ground - r.i * b.sh : 0;
+            if (!r.y || !h.some((v) => v > 0.25)) continue;
+            g.moveTo(x - 0.5, r.y + 0.6);
+            for (let k = 0; k < n; k++) {
+                const px = x + (k + 0.5) * step, py = r.y - h[k];
+                g.quadraticCurveTo(px, py, k < n - 1 ? px + step / 2 : x + w + 0.5, k < n - 1 ? (py + r.y - h[k + 1]) / 2 : r.y + 0.6);
+            }
+            g.closePath();
+        }
+        g.fillStyle = night ? 'rgba(222, 232, 250, 0.92)' : '#e2ebf7';
+        g.fill();
+        g.lineWidth = 0.9;
+        g.strokeStyle = night ? 'rgba(222, 232, 250, 0.35)' : 'rgba(112, 145, 194, 0.8)';
+        g.stroke();
+    }
+
+    /* === THE SOUND ===
+       A frame that yields ticks, like a clock or dry wood: a click and two short tones that die away in
+       a few hundredths of a second, worked out below. A tremor has only so many, further and further
+       apart, and the browser allows none before the visitor has clicked. */
+    const SPEAKER = 'M48 352l48 0 134.1 119.2c6.4 5.7 14.6 8.8 23.1 8.8 19.2 0 34.8-15.6 34.8-34.8l0-378.4c0-19.2-15.6-34.8-34.8-34.8-8.5 0-16.7 3.1-23.1 8.8L96 160 48 160c-26.5 0-48 21.5-48 48l0 96c0 26.5 21.5 48 48 48z';
+    const LOUD = 'M380.6 181.5c-10.3-8.4-25.4-6.8-33.8 3.5s-6.8 25.4 3.5 33.8C361.1 227.6 368 241 368 256s-6.9 28.4-17.7 37.3c-10.3 8.4-11.8 23.5-3.5 33.8s23.5 11.8 33.8 3.5C402.1 312.9 416 286.1 416 256s-13.9-56.9-35.5-74.5z';
+    const MUTE = 'M367 175c-9.4 9.4-9.4 24.6 0 33.9l47 47-47 47c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l47-47 47 47c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-47-47 47-47c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-47 47-47-47c-9.4-9.4-24.6-9.4-33.9 0z';
+    let heard = true, audio = null, ticks = [], left = 0, soon = 0, idle = 0;
+    try { heard = localStorage.getItem('sound') !== 'off'; } catch (e) { /* on */ }
+    function tune(to) {                         // from a click: that is when a browser allows sound
+        if (!heard || calm.matches) return;
+        try {
+            if (navigator.audioSession) navigator.audioSession.type = 'ambient'; // silent with the switch of an iPhone
+            audio ||= new (window.AudioContext || window.webkitAudioContext)();
+            if (audio.state !== 'running') audio.resume();
+        } catch (e) { return; }
+        if (!ticks.length) ticks = [1750, 2150, 2600].map((tone) => tick(audio, tone));
+        left = to; soon = 0;
+        clearTimeout(idle);
+        idle = setTimeout(() => audio.suspend(), 12000);
+    }
+    function tick(on, tone) {
+        const rate = on.sampleRate, buffer = on.createBuffer(1, Math.round(rate * 0.07), rate), d = buffer.getChannelData(0);
+        for (let i = 0; i < d.length; i++) {
+            const t = i / rate;
+            d[i] = Math.min(1, t / 0.0003) * (0.45 * (Math.random() * 2 - 1) * Math.exp(-t / 0.0011)
+                + 0.4 * Math.sin(TAU * tone * t) * Math.exp(-t / 0.0055) + 0.3 * Math.sin(TAU * tone * 0.37 * t) * Math.exp(-t / 0.012));
+        }
+        return buffer;
+    }
+    function crack(x, hard) {
+        const now = performance.now();
+        if (!audio || !left || !heard || now < soon) return;
+        play(x, 0.08 + 0.05 * Math.min(1, hard / 4));
+        left--;
+        soon = now + (60 + 14 * (TICKS - left)) * (0.6 + 0.8 * Math.random());
+    }
+    const TICKS = 16;                           // of a tremor, at most
+    function play(x, loud, after = 0) {
+        const from = audio.createBufferSource(), much = audio.createGain(), side = audio.createStereoPanner?.();
+        from.buffer = ticks[Math.floor(Math.random() * ticks.length)];
+        from.playbackRate.value = 0.85 + 0.3 * Math.random();
+        much.gain.value = loud;
+        from.connect(much);
+        if (side) { side.pan.value = clamp((x / W - 0.5) * 1.4, -0.7, 0.7); much.connect(side).connect(audio.destination); }
+        else much.connect(audio.destination);
+        from.start(audio.currentTime + after);
+    }
+    const knob = document.createElement('button');
+    knob.type = 'button';
+    knob.className = 'theme-toggle sound-toggle';
+    const label = () => {
+        knob.innerHTML = `<svg class="icon" viewBox="0 0 576 512" aria-hidden="true"><path d="${SPEAKER}"/><path d="${heard ? LOUD : MUTE}"/></svg>`;
+        knob.title = `Sound: ${heard ? 'On' : 'Off'}`;
+        knob.setAttribute('aria-label', knob.title);
+        knob.hidden = calm.matches;             // nothing shakes, nothing ticks
+    };
+    knob.addEventListener('click', () => {
+        heard = !heard;
+        try { localStorage.setItem('sound', heard ? 'on' : 'off'); } catch (e) { /* for this visit */ }
+        label();
+        if (heard) { tune(0); if (audio) [0, 0.13].forEach((after) => play(W / 2, 0.11, after)); }
+    });
+    label();
+    footer.querySelector('.footer-tools')?.append(knob);
+
     /* === THE DRAWING === */
     function draw() {
         const html = document.documentElement, set = html.dataset.theme;
@@ -375,10 +513,11 @@
         }
         g.fill();
 
+        const grown = (b) => clamp((age - 0.25 - b.delay) / (0.5 + b.n * 0.05)) * b.n; // how many storeys stand
         const frames = new Path2D(), thin = new Path2D(), glass = new Path2D(), walls = new Path2D(), dots = [new Path2D(), new Path2D(), new Path2D()];
         let marks = 0;
         for (const b of homes) {
-            const { x, bw, sh, n, u, s, r, most } = b, built = clamp((age - 0.25 - b.delay) / (0.5 + n * 0.05)) * n;
+            const { x, bw, sh, n, u, s, r, most } = b, built = grown(b);
             const base = ground + (tremors.length && b !== seat ? shake(x + b.w / 2)[1] * 0.5 : 0);
             for (let i = 0; i <= n; i++) s[i] = u[i] + (calm.matches ? 0 : wind(b, i));
             if (b === seat) cat.style.transform = `translate(${s[n].toFixed(2)}px, ${((n - built) * sh).toFixed(2)}px)`; // up with the building, too
@@ -443,6 +582,7 @@
         g.lineWidth = 0.8;
         g.strokeStyle = `rgba(${C.line}, ${C.frame * 0.6})`;
         g.stroke(thin);
+        if (snowing()) snow(night, grown);
         if (marks) dots.forEach((path, i) => { g.fillStyle = HINGES[i]; g.fill(path); });
 
         // The ground writes the tremor down as it goes by.
@@ -592,6 +732,7 @@
             for (let k = 0; k < 7; k++) splash(e.pageX, 95);
             wet = true;
         }
+        tune(TICKS);
         tremor(e.pageX);
     });
 
@@ -605,15 +746,15 @@
     let zoomed;
     eye?.addEventListener('resize', () => { clearTimeout(zoomed); zoomed = setTimeout(sharpen, 120); }); // when the fingers rest
     new IntersectionObserver((list) => { seen = list.at(-1).isIntersecting; go(); }).observe(canvas);
-    new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-holiday'] });
     dark.addEventListener('change', draw);
-    calm.addEventListener('change', go);
+    calm.addEventListener('change', () => { label(); go(); });
     // In the console: City.tremor(x, size), City.state
     window.City = {
         tremor,
         get state() {
             const most = homes.flatMap(b => [...b.most]);
-            return { homes: homes.length, stirred: homes.filter(b => b.stirred).length, tremors: tremors.length, river: +high.toFixed(1), hinges: most.filter(m => m > 0).length, worst: +Math.max(...most).toFixed(1), cat: seat && { storeys: seat.n, roof: +((seat.to - seat.from) * seat.bw).toFixed(), mass: +seat.mass.toFixed(1), at: +seat.s[seat.n].toFixed(2) } };
+            return { homes: homes.length, stirred: homes.filter(b => b.stirred).length, tremors: tremors.length, river: +high.toFixed(1), hinges: most.filter(m => m > 0).length, snow: Math.round(roofs.reduce((a, r) => a + r.h.reduce((p, q) => p + q, 0), 0)), ticks: left, worst: +Math.max(...most).toFixed(1), cat: seat && { storeys: seat.n, roof: +((seat.to - seat.from) * seat.bw).toFixed(), mass: +seat.mass.toFixed(1), at: +seat.s[seat.n].toFixed(2) } };
         },
     };
 })();

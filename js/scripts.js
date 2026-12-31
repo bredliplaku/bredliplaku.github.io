@@ -196,224 +196,19 @@
             });
         }
 
-        /* === PORTFOLIO ===
-           A carousel: the row goes by slowly and without end (copies of it stand on both sides of
-           the page's own). There is one speed, and it always changes gradually: down to nothing
-           under the pointer and for the keyboard, up again afterwards, and from the speed of a
-           throw back to the usual one. At the usual speed it is an animation the browser runs by
-           itself; the script only wakes for the changes. Where less motion is asked for, the row
-           just stands there. */
-        function setupPortfolio() {
-            const view = document.getElementById('portfolio');
-            const own = view?.querySelector('ul');
-            if (!own?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-            const SPEED = 26; // px/s
-            const track = document.createElement('div');
-            track.className = 'portfolio-track';
-            const copy = () => {
-                const ul = own.cloneNode(true);
-                ul.setAttribute('aria-hidden', 'true');
-                ul.querySelectorAll('a').forEach((a) => { a.tabIndex = -1; });
-                return ul;
-            };
-            // Where the first one stands: past the fade at the edge
-            const inset = parseFloat(getComputedStyle(view).paddingLeft) || 0;
-            view.append(track);
-            track.append(copy(), own, copy());
-            view.classList.add('drifts');
-
-            let row = 1, width = 1; // px: one row, and what is seen of it
-            let x = -inset, v = 0;  // where the window stands on the page's own row, and its speed
-            let over = false, held = null, dragged = false, focused = null;
-            let last = 0, awake = 0;
-
-            // From one row before the page's own to one row past it, which looks the same.
-            const drift = track.animate([], { duration: 1, iterations: Infinity });
-            drift.pause();
-            const timeOf = (at) => (at + row) / SPEED * 1000;
-            const show = () => { drift.currentTime = timeOf(x); };
-            const near = (seconds, dt) => 1 - Math.exp(-dt / seconds);
-
-            const frame = (now) => {
-                const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
-                last = now;
-                awake = requestAnimationFrame(frame);
-                let rest = false;
-                if (focused) {
-                    // The keyboard's website comes to the middle.
-                    const to = focused.offsetLeft - own.offsetLeft + focused.offsetWidth / 2 - width / 2;
-                    x += (to - x) * near(0.13, dt);
-                    v = 0;
-                    rest = Math.abs(to - x) < 0.5;
-                } else {
-                    if (!held) {
-                        v += ((over ? 0 : SPEED) - v) * near(over ? 0.18 : 0.5, dt);
-                        x += v * dt;
-                        rest = over && Math.abs(v) < 1;
-                    }
-                    x -= Math.floor(x / row + 0.5) * row;
-                }
-                if (rest) x = Math.round(x + row) - row; // on a whole pixel, where text is sharp
-                show();
-                const steady = !focused && !held && !over && Math.abs(v - SPEED) < 0.3;
-                if (steady) drift.play();
-                if (steady || rest) {
-                    cancelAnimationFrame(awake);
-                    awake = 0;
-                }
-            };
-            const wake = () => {
-                if (awake) return;
-                if (drift.playState === 'running') {
-                    x = (drift.currentTime / 1000 * SPEED) % (2 * row) - row;
-                    x -= Math.floor(x / row + 0.5) * row;
-                    v = SPEED;
-                    drift.pause();
-                    show();
-                }
-                last = performance.now();
-                awake = requestAnimationFrame(frame);
-            };
-
-            const measure = () => {
-                wake();
-                width = view.clientWidth;
-                [...track.children].forEach((ul) => { ul.style.minWidth = `${width}px`; });
-                row = own.getBoundingClientRect().width;
-                drift.effect.setKeyframes({ transform: ['translate3d(0, 0, 0)', `translate3d(${-2 * row}px, 0, 0)`] });
-                drift.effect.updateTiming({ duration: timeOf(row) });
-                show();
-            };
-            measure();
-            if (window.ResizeObserver) {
-                const ro = new ResizeObserver(measure);
-                ro.observe(view);
-                ro.observe(own);
-            }
-
-            view.addEventListener('pointerenter', (e) => { over = e.pointerType === 'mouse'; wake(); });
-            view.addEventListener('pointerleave', () => { over = false; wake(); });
-            view.addEventListener('focusin', (e) => {
-                focused = e.target.matches(':focus-visible') ? e.target.closest('li') : null;
-                wake();
-            });
-            view.addEventListener('focusout', () => { focused = null; wake(); });
-
-            // It can be dragged, swiped and thrown.
-            view.addEventListener('pointerdown', (e) => {
-                if (e.button) return;
-                wake();
-                held = { id: e.pointerId, from: e.clientX, x: e.clientX, t: e.timeStamp };
-                dragged = false;
-                v = 0;
-            });
-            view.addEventListener('pointermove', (e) => {
-                if (held?.id !== e.pointerId) return;
-                if (!dragged && Math.abs(e.clientX - held.from) < 6) return;
-                if (!dragged) {
-                    dragged = true;
-                    focused = null;
-                    held.x = e.clientX;
-                    view.setPointerCapture(e.pointerId);
-                }
-                const by = held.x - e.clientX, dt = Math.max(1, e.timeStamp - held.t) / 1000;
-                x += by;
-                v += (by / dt - v) * near(0.04, dt);
-                held.x = e.clientX;
-                held.t = e.timeStamp;
-            });
-            const release = (e) => {
-                if (held?.id !== e.pointerId) return;
-                // Held still before letting go: no throw.
-                v = dragged && e.timeStamp - held.t < 80 ? Math.max(-1400, Math.min(1400, v)) : 0;
-                held = null;
-                wake();
-            };
-            // On the window: a pointer can leave the row before it lets go.
-            window.addEventListener('pointerup', release);
-            window.addEventListener('pointercancel', release);
-            view.addEventListener('dragstart', (e) => e.preventDefault());
-            view.addEventListener('click', (e) => {
-                if (dragged && e.detail) e.preventDefault(); // the end of a drag, not a click
-            }, true);
-            view.addEventListener('wheel', (e) => {
-                if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-                e.preventDefault();
-                wake();
-                x += e.deltaX;
-            }, { passive: false });
-        }
-
-        /* === GROUPS ===
-           The title of a group closes it and opens it again. All are open at first, and the page
-           opens as it was left: the script in <head> reads the names of the closed ones.
-           The page is centred when it opens; after that a title stays where it was pressed, so
-           that it can be pressed again, and what is above it moves only if there is no room left. */
-        function setupDrawers() {
-            const page = document.documentElement, main = document.querySelector('.home');
-            if (!main) return;
-            const top = () => main.firstElementChild.getBoundingClientRect().top - main.getBoundingClientRect().top;
-            const set = (names) => { page.dataset.closed = names; };
-            // From the top of the page to its first thing: as it is now, less what will not fit
-            const hold = (before, after) => {
-                const at = top();
-                Object.assign(main.style, { justifyContent: 'flex-start', paddingTop: `${at}px`, transition: 'none' });
-                page.classList.add('at-once');
-                set(after);
-                const over = Math.max(0, page.scrollHeight - page.clientHeight);
-                main.style.paddingTop = '';
-                const least = parseFloat(getComputedStyle(main).paddingTop);
-                main.style.paddingTop = `${at}px`;
-                set(before);
-                page.getBoundingClientRect();
-                page.classList.remove('at-once');
-                main.style.transition = '';
-                page.getBoundingClientRect();
-                main.style.paddingTop = `${Math.max(Math.min(least, at), at - over)}px`;
-                set(after);
-            };
-            let wide = window.innerWidth;
-            window.addEventListener('resize', () => {
-                if (window.innerWidth === wide) return; // only a phone's bars
-                wide = window.innerWidth;
-                main.style.justifyContent = main.style.paddingTop = '';
-            });
-            const closed = new Set((page.dataset.closed || '').split(' ').filter(Boolean));
-            // The second half of a double click on a title is not for the link that has come under it
-            let pressed = -1e4;
-            main.addEventListener('click', (e) => {
-                if (e.target.closest('.drawer-toggle')) pressed = e.timeStamp;
-                else if (e.detail > 1 && e.timeStamp - pressed < 500) e.preventDefault();
-            }, true);
-            document.querySelectorAll('.drawer-toggle').forEach((button) => {
-                const name = button.closest('[data-group]').dataset.group;
-                const tell = () => button.setAttribute('aria-expanded', String(!closed.has(name)));
-                button.addEventListener('click', () => {
-                    const before = page.dataset.closed;
-                    if (!closed.delete(name)) closed.add(name);
-                    hold(before, [...closed].join(' '));
-                    storage.set('closed-groups', page.dataset.closed);
-                    tell();
-                });
-                tell();
-            });
-        }
-
         /* === THE DECK ===
-           Where a finger is what points (.swipes), the groups are one window of cards that scrolls
-           (css/styles.css): this gives it the places where a swipe comes to rest (every group, and in
-           one with more than three cards every card down to the last three), makes what goes over an
-           edge smaller and fainter, and adds the arrows. */
+           The groups are one window of cards that scrolls (css/styles.css): this gives it the places
+           where a swipe comes to rest (every group, and in one with more than three rows every row down
+           to the last three), makes what goes over an edge smaller and fainter, and adds the arrows, the
+           wheel and the keys. Without it the cards are a plain list that scrolls. */
         function setupDeck() {
             const deck = document.querySelector('.home .button-groups');
             if (!deck) return;
             const page = document.documentElement;
             const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
             const clamp = (v) => Math.max(0, Math.min(1, v));
-            deck.querySelectorAll('.drawer-toggle').forEach((b) => b.replaceWith(b.textContent)); // nothing to close here
 
-            // For the eye and the finger: a screen reader and the keyboard go from link to link.
+            // For the eye, the finger and the mouse: a screen reader goes from link to link.
             const arrows = document.createElement('div');
             arrows.className = 'deck-arrows';
             arrows.setAttribute('aria-hidden', 'true');
@@ -439,8 +234,7 @@
                 for (const g of groups) {
                     const start = g.box.offsetTop, list = g.cards[0].el.parentElement;
                     const more = Math.max(0, g.box.offsetHeight - view), gap = parseFloat(getComputedStyle(list).rowGap) || 0;
-                    const wide = g.cards[0].el.offsetWidth * 1.5 < list.offsetWidth; // a grid
-                    const across = wide ? Math.round(list.offsetWidth / g.cards[0].el.offsetWidth) : 1;
+                    const across = Math.max(1, Math.round(list.offsetWidth / g.cards[0].el.offsetWidth)); // three in the grid
                     let y = start + g.title.el.offsetHeight;
                     g.cards.forEach((c, i) => {     // not offsetTop: a card that stays at the edge has another
                         c.h = c.el.offsetHeight;
@@ -448,6 +242,7 @@
                         if ((i + 1) % across === 0) y += c.h + gap;
                     });
                     g.title.y = start;
+                    g.at = start - edge;
                     g.title.h = g.title.el.offsetHeight;
                     // It goes when the last card does
                     g.title.goes = start - edge + more + view - g.title.h - g.cards.at(-1).h;
@@ -467,18 +262,29 @@
                 }
                 // Down to the end of the page, unless it is the page that has to be scrolled there
                 const end = page.scrollHeight, top = deck.getBoundingClientRect().top - page.getBoundingClientRect().top;
-                const reach = end > window.innerHeight + 1 ? 0 : Math.max(0, Math.floor(end - top - to - 24));
+                const reach = scrolls() ? 0 : Math.max(0, Math.floor(end - top - to - 24));
                 deck.style.setProperty('--reach', `${reach}px`);
                 paint();
             };
+            const scrolls = () => page.scrollHeight > window.innerHeight + 1;
 
+            // One step: the next group, or three more rows of a long one
+            let goal = null;                // px: where it is on its way to
+            const go = (y) => { goal = y; deck.scrollTo({ top: y, behavior: calm.matches ? 'auto' : 'smooth' }); };
+            deck.addEventListener('scrollend', () => { goal = null; });
+            const next = (way) => {
+                const at = goal ?? deck.scrollTop, on = stops.filter((s) => (s - at) * way > 4);
+                const near = on.filter((s) => Math.abs(s - at) <= view + 4);
+                return way > 0 ? near.at(-1) ?? on[0] : near[0] ?? on.at(-1);
+            };
+            const step = (way) => { const y = next(way); if (y !== undefined) go(y); return y !== undefined; };
             const fade = (c, gone) => {
                 gone = gone < 0.04 ? 0 : clamp(gone); // at rest a card can be a px off its place
                 if (gone === c.gone) return;
                 c.gone = gone;
                 c.el.style.opacity = gone ? 1 - gone : '';
                 c.el.style.transform = gone && !calm.matches ? `scale(${1 - 0.14 * gone})` : '';
-                c.el.style.pointerEvents = gone > 0.4 ? 'none' : ''; // no tap on what is not to be seen
+                c.el.style.pointerEvents = gone > 0.4 ? 'none' : ''; // no click on what is not to be seen
             };
             const paint = () => {
                 const at = deck.scrollTop;
@@ -491,29 +297,73 @@
                 arrows.style.opacity = clamp(1.2 - Math.min(...stops.map((s) => Math.abs(s - at))) / 24);
                 up.hidden = at < stops[0] + view / 3;
                 down.hidden = at > stops.at(-1) - view / 3;
+                for (const [arrow, way] of [[up, -1], [down, 1]]) { // where it goes to
+                    const y = next(way), g = y === undefined ? null : groups.filter((o) => o.at <= y + 2).at(-1);
+                    const name = g ? g.title.el.textContent.trim() : '';
+                    if (arrow.title !== name) arrow.title = name;
+                }
             };
             let asked = 0;
             deck.addEventListener('scroll', () => {
                 asked ||= requestAnimationFrame(() => { asked = 0; paint(); });
             }, { passive: true });
 
-            const go = (y) => deck.scrollTo({ top: y, behavior: calm.matches ? 'auto' : 'smooth' });
-            down.addEventListener('click', () => {
-                const next = stops.filter((s) => s > deck.scrollTop + 4);
-                if (next.length) go(next.findLast((s) => s <= deck.scrollTop + view + 4) ?? next[0]);
-            });
-            up.addEventListener('click', () => {
-                const before = stops.filter((s) => s < deck.scrollTop - 4);
-                if (before.length) go(before.find((s) => s >= deck.scrollTop - view - 4) ?? before.at(-1));
+            down.addEventListener('click', () => step(1));
+            up.addEventListener('click', () => step(-1));
+
+            // The wheel: a notch, or one stroke on a trackpad, is one step, however hard it is, and what a
+            // trackpad still sends after the fingers have left it is no other. Where the whole page is
+            // seen there is nothing else to scroll, so it works all over it; otherwise only over the cards,
+            // and at their end the page goes on.
+            const wheel = { last: 0, size: 0, sum: 0, until: 0, ours: false };
+            window.addEventListener('wheel', (e) => {
+                if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || !e.deltaY) return;
+                const by = e.deltaY * [1, 33, window.innerHeight][e.deltaMode], size = Math.abs(by), way = Math.sign(by), now = e.timeStamp;
+                const turned = wheel.sum * way < 0, fresh = now - wheel.last > 160;
+                if (fresh || turned) {
+                    wheel.sum = wheel.size = 0;
+                    if (fresh) wheel.until = 0;
+                    if (fresh || !wheel.ours) wheel.ours = !scrolls() || (deck.contains(e.target) && next(way) !== undefined);
+                }
+                const before = wheel.size;
+                wheel.last = now;
+                wheel.size = before ? before + (size - before) * 0.4 : size;
+                if (!wheel.ours) return;
+                e.preventDefault();
+                if (now < wheel.until) { wheel.sum = way * 0.001; return; }
+                // A stroke that dies away gets no second step; a notch (always the same) or a new stroke does.
+                const again = !wheel.until || (size >= 90 && Math.abs(size - before) < 1) || size > before * 1.6 + 4;
+                if (!again) return;
+                wheel.sum += by;
+                if (Math.abs(wheel.sum) < 20) return;
+                wheel.sum = way * 0.001;
+                wheel.until = now + 420;
+                step(way);
+            }, { passive: false });
+
+            // The keys, where the page itself has no use for them
+            window.addEventListener('keydown', (e) => {
+                if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || scrolls()) return;
+                const way = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[e.key];
+                if (way) { e.preventDefault(); if (!e.repeat) step(way); }
+                else if (e.key === 'Home') go(stops[0]);
+                else if (e.key === 'End') go(stops.at(-1));
             });
             // The keyboard's link comes into the window.
             deck.addEventListener('focusin', (e) => {
                 const c = groups.flatMap((g) => g.cards).find((o) => o.el.contains(e.target));
                 const seen = (s) => c.y - s >= from - 2 && c.y - s + c.h <= to + 2;
-                if (c && !seen(deck.scrollTop)) go(stops.find(seen) ?? stops[0]);
+                if (c && !seen(goal ?? deck.scrollTop)) go(stops.find(seen) ?? stops[0]);
             });
 
             measure();
+            // Back from one of the links, or after a reload: at the group that was open
+            const KEY = 'deck', came = performance.getEntriesByType?.('navigation')[0]?.type;
+            try {
+                if (came === 'back_forward' || came === 'reload') deck.scrollTop = Number(sessionStorage.getItem(KEY)) || 0;
+                window.addEventListener('pagehide', () => { try { sessionStorage.setItem(KEY, Math.round(deck.scrollTop)); } catch (e) { /* not kept */ } });
+            } catch (e) { /* at the first one */ }
+            paint();
             if (window.ResizeObserver) {
                 const ro = new ResizeObserver(measure);
                 ro.observe(document.body);
@@ -527,12 +377,7 @@
             updateYear();
             setupTheme();
             setupContact();
-            if (document.documentElement.classList.contains('swipes')) {
-                setupDeck();
-            } else {
-                setupDrawers();
-                setupPortfolio();
-            }
+            setupDeck();
             updateButtonGroupRadii();
             // Rows can change without the window changing: the web font may arrive
             // after this and widen the buttons.

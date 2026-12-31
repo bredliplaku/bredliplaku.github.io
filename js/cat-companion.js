@@ -36,7 +36,10 @@
 
    At Christmas it wears a Santa hat: while <html data-holiday="christmas"> (js/holidays.js
    sets it from 1 December to 5 January), on every cat, in both styles. The hat's tip flops
-   about on a spring of its own, as the ears do.
+   about on a spring of its own, as the ears do. Snow gathers on it then, over a minute or so: on
+   the hat, the back, the box, wherever its outline is flat enough (not on the tail). A quick move
+   (a hop, a sneeze, a shake, another pose, a press) throws it off, and Holidays.scatter lets it
+   fall; breathing, blinking and looking about do not.
 
    CatMascot draws the cat alone: any element with data-cat-mascot (its value "pixel" for the
    pixel style) is filled when the page loads; CatMascot.mount(el, { style }) fills one later.
@@ -450,6 +453,7 @@ window.CatMascot = window.CatMascot || (() => {
             this.nb = 1.2; this.ne = 3.5; this.ng = 6; this.nf = 4.5;
             this.prevY = 0; this.prevVy = 0; this.prevRot = 0; this.prevRv = 0; this.gaze = [0, 0]; this.gazeTo = [0, 0];
             this.sp = { head: [0, 0], earL: [0, 0], earR: [0, 0], whisk: [0, 0], hat: [0, 0] };
+            this.prevX = 0; this.prevDip = 0; this.jolt = 0; // how fast it has just moved (units or degrees a second)
             this.rest = null; this.asleep = false; this.still = false;
             this.pose = this.base(0);
         }
@@ -507,7 +511,8 @@ window.CatMascot = window.CatMascot || (() => {
             p.tailPhase = this.phase; p.quivPhase = this.qphase;
             // Follow-through: a change of speed up or down kicks the head, ears and whiskers.
             const vy = (p.y - this.prevY) / h, dv = vy - this.prevVy;
-            this.prevY = p.y; this.prevVy = vy;
+            const vx = (p.x - this.prevX) / h, down = 56 * (p.dip - this.prevDip) / h;
+            this.prevY = p.y; this.prevVy = vy; this.prevX = p.x; this.prevDip = p.dip;
             const spring = (s, w, z, kick) => {
                 s[1] += kick + (-(w * w) * s[0] - 2 * z * w * s[1]) * h;
                 s[0] += s[1] * h;
@@ -521,6 +526,7 @@ window.CatMascot = window.CatMascot || (() => {
             // turns sharply (a shake), then settles.
             const rv = (p.headRot - this.prevRot) / h, dr = rv - this.prevRv;
             this.prevRot = p.headRot; this.prevRv = rv;
+            this.jolt = max(this.jolt * Math.exp(-h * 8), Math.abs(vy) + Math.abs(vx) + Math.abs(down), Math.abs(rv));
             p.hat = clamp(spring(this.sp.hat, TAU * 1.6, 0.15, -dv * 2.6 + dr * 0.55), -30, 34);
             this.pose = p;
             for (const v of this.views) v.physics(p);
@@ -711,6 +717,30 @@ window.CatMascot = window.CatMascot || (() => {
             + ` L${P(turn(17.5, -27.8))} C${P(turn(15, -33))} 11 -34 9 -26 C12 -16 15.5 -7 17 -1 Z`;
         return { d, tip };
     }
+    // Snow on the vector cat. The top of a drawing made of paths, tried from above every 2 units and
+    // cut into the stretches where it is not too steep for snow: [[x, y], ...] each.
+    let ruler = null;
+    function ledges(paths, [x0, x1], [y0, y1], but = () => false) {
+        ruler ||= document.createElement('canvas').getContext('2d');
+        const runs = [];
+        let run = null;
+        for (let x = x0; x <= x1; x += 2) {
+            let y = y0;
+            while (y <= y1 && !paths.some(p => ruler.isPointInPath(p, x, y))) y += 1;
+            if (y > y1 || but(x)) { run = null; continue; }
+            if (!run || Math.abs(y - LINE - run[run.length - 1][1]) > 2) runs.push(run = []);
+            run.push([x, y - LINE]);
+        }
+        return runs.filter(r => r.length > 5);
+    }
+    // The snow lying on them, deep units in the middle and less at the ends.
+    function snowOn(runs, deep) {
+        if (deep < 0.3) return '';
+        return runs.map(r => {
+            const n = r.length - 1, top = r.map(([x, y], i) => `${r1(x)} ${r1(y - deep * Math.sin(Math.PI / 2 * Math.min(1, (min(i, n - i) + 0.6) * 0.26)) * (0.8 + 0.2 * Math.sin(x * 0.55) + 0.12 * Math.sin(x * 1.3)))}`);
+            return `M${r1(r[0][0] - 1.5)} ${r1(r[0][1] + 0.6)} L${top.join(' L')} L${r1(r[n][0] + 1.5)} ${r1(r[n][1] + 0.6)} L${r.slice().reverse().map(([x, y]) => `${r1(x)} ${r1(y + 1)}`).join(' L')} Z`;
+        }).join(' ');
+    }
     const BUTTERFLY = `<g class="cm-wing cm-wing-l"><path d="M0 -1 C-5 -11 -16 -12 -15 -3 C-14 3 -6 3 0 -1 Z" fill="#ffd166" stroke="#d9912b" stroke-width="0.9"/>
         <path d="M0 0.5 C-5 4 -11 9 -8 12 C-5 14 -1 8 0 0.5 Z" fill="#ffad5c" stroke="#d9912b" stroke-width="0.9"/><circle cx="-9" cy="-4" r="1.6" fill="#fff6dc"/></g>
       <g class="cm-wing cm-wing-r"><path d="M0 -1 C5 -11 16 -12 15 -3 C14 3 6 3 0 -1 Z" fill="#ffd166" stroke="#d9912b" stroke-width="0.9"/>
@@ -835,8 +865,9 @@ window.CatMascot = window.CatMascot || (() => {
           <path data-r="hat-cone" fill="${colour}" stroke="${colour}" stroke-width="${width}" stroke-linejoin="round"/>${only(`<path data-r="hat-cone" fill="${U('hat')}"/>`)}
           <g data-r="hat-pom"><circle r="5.4" fill="${colour}" stroke="${colour}" stroke-width="${width}"/>${only(`<circle r="5.4" fill="${U('fluff')}"/>${fur('M-3 -1.2 q1.2 -1.2 2.4 0 M0.4 1.8 q1.2 1.1 2.4 0', 0.9, '#c9ccd8')}`)}</g>
           ${part([BRIM], `<path d="${BRIM}" fill="${U('fluff')}"/>${fur(BRIM_FUR, 0.95, '#cdd0dc')}`)}</g>`;
-            return `<g>${tail('back')}${boxBack}<g data-r="jump"><g data-r="breathe">${sit}${loaf}</g></g>${tail('front')}
-        <g clip-path="url(#${id}-above)"><g data-r="head">${ear('l')}${ear('r')}${head}${hat}</g></g>${boxFront}${tail('over')}${arm}</g>`;
+            const snow = where => only(`<path data-r="snow-${where}" fill="#f6f9fe" stroke="#a3bcdc" stroke-width="1.3" stroke-linejoin="round"/>`);
+            return `<g>${tail('back')}${boxBack}<g data-r="jump"><g data-r="breathe">${sit}${loaf}${snow('body')}</g></g>${tail('front')}
+        <g clip-path="url(#${id}-above)"><g data-r="head">${ear('l')}${ear('r')}${head}${hat}${snow('head')}</g></g>${boxFront}${snow('box')}${tail('over')}${arm}</g>`;
         }
 
         return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -865,6 +896,7 @@ window.CatMascot = window.CatMascot || (() => {
                 arm: one('arm'), armLine: one('arm-line'), armFill: one('arm-fill'), armToes: one('arm-toes'),
                 zz: [...one('zz').children], mad: one('mad'), bf: one('bf'), forms: [...svg.querySelectorAll('[data-f]')],
                 hat: all('hat'), hatCone: all('hat-cone'), hatPom: all('hat-pom'),
+                snow: { body: one('snow-body'), head: one('snow-head'), box: one('snow-box') },
                 eye: { l: { clip: one('eyeclip-l'), lid: one('lid-l'), low: one('low-l') }, r: { clip: one('eyeclip-r'), lid: one('lid-r'), low: one('low-r') } },
             };
             this.cache = new Map();
@@ -882,6 +914,7 @@ window.CatMascot = window.CatMascot || (() => {
         setForm(form) {
             const F = this.F = V_FORMS[form];
             this.form = form;
+            this.lies = null;
             for (const g of this.el.forms) g.style.display = g.dataset.f.split(' ').includes(form) ? '' : 'none';
             this.chain = new Chain(F.tail, 12, 0.75, 0.35, s => (14 - 3.5 * s) / 2 + LINE);
             for (const slot of ['back', 'front', 'over']) if (slot !== F.slot) this.set(this.el.tail[slot], 'd', '');
@@ -938,6 +971,7 @@ window.CatMascot = window.CatMascot || (() => {
             this.zz(p, hx, hy);
             this.mad(p, hx, hy);
             this.hat(p);
+            this.snow(p);
             if (p.bf) {
                 set(el.bf, 'transform', `translate(${r1(p.bf.x)} ${r1(p.bf.y)}) rotate(${r1(p.bf.rot)}) scale(0.9)`);
                 set(el.bf, 'opacity', 1);
@@ -1019,6 +1053,30 @@ window.CatMascot = window.CatMascot || (() => {
             this.set(el.hatCone, 'd', d);
             this.set(el.hatPom, 'transform', `translate(${r1(tip[0])} ${r1(tip[1])})`);
         }
+        // At Christmas, the snow on it: on the head and the hat, on what the head leaves free of the
+        // body, and on the box. Where it can lie is worked out once for each pose.
+        snow(p) {
+            const { el } = this, deep = Math.round((p.snow || 0) * 25) / 25 * 7;
+            if (deep && !this.lies) {
+                const inBox = this.form === 'box', at = this.F.neck[0], under = x => Math.abs(x - at) < 40;
+                const hat = new Path2D(), m = new DOMMatrix().translate(0, -30.5).rotate(7);
+                for (const d of [hatCone(0).d, BRIM]) hat.addPath(new Path2D(d), m);
+                const P = list => list.map(d => new Path2D(d));
+                this.lies = {
+                    head: ledges([hat, ...P([HEAD, EAR_L, mirror(EAR_L)])], [-48, 48], [-85, 10]),
+                    body: inBox ? [] : ledges(P(this.form === 'sit' ? [HAUNCH_L, HAUNCH_R, BODY] : [LOAF]), [50, 206], [70, 170], under),
+                    box: inBox ? ledges(P([BOX, FLAP_L, FLAP_R]), [40, 216], [90, 150], under) : [],
+                };
+            }
+            for (const part of ['head', 'body', 'box']) this.set(el.snow[part], 'd', deep ? snowOn(this.lies[part], deep) : '');
+        }
+        // Points on it, in px in the window: where it falls from.
+        snowline() {
+            return Object.entries(this.lies || {}).flatMap(([part, runs]) => {
+                const m = this.el.snow[part].getScreenCTM();
+                return m ? runs.flatMap(r => r.filter((_, i) => i % 4 === 2)).map(([x, y]) => new DOMPoint(x, y - 2).matrixTransform(m)) : [];
+            });
+        }
         // Annoyed: an anger mark by the head, popping at each press.
         mad(p, hx, hy) {
             const m = this.el.mad;
@@ -1049,6 +1107,7 @@ window.CatMascot = window.CatMascot || (() => {
         K: '#18181e', B: '#30313b', b: '#4a4d5c', W: '#ffffff', s: '#e3e5ee', S: '#c3c7d6',
         P: '#f4a3b6', N: '#ec859d', G: '#c9d84c', g: '#93a62c', E: '#121216', r: '#f8c4d0',
         m: '#8a7380', O: '#8a3550', T: '#f19bb0', w: '#a7abbb', c: '#9fa3b5',
+        n: '#eef4fc', e: '#b3c9e6',
         D: '#d9a163', d: '#b47b41', Q: '#efc68f', I: '#5b3a1f', A: '#e5484d', H: '#dc3340', h: '#a41f2d',
     };
     const TOP = 8; // rows above the grid, for the Santa hat when the head is at the top
@@ -1256,6 +1315,7 @@ window.CatMascot = window.CatMascot || (() => {
             const g = this.compose(p, k, lift), over = this.over;
             // The grid's rows, and above them the TOP rows only the hat reaches.
             const row = r => r >= 0 ? g[r] : over[r + TOP];
+            this.snow(p.snow || 0, row, lift);
             const runs = {}, rim = [];
             for (let r = -TOP; r < ROWS; r++) {
                 const line = row(r);
@@ -1285,6 +1345,32 @@ window.CatMascot = window.CatMascot || (() => {
             this.ground.setAttribute('rx', 4 * Math.round(this.F.ground * (1 - 0.4 * h)));
             this.ground.setAttribute('opacity', (0.14 * (1 - 0.5 * h)).toFixed(3));
             this.butterfly(p);
+        }
+        // At Christmas, the snow on it: up to three pixels on every stretch of its outline that is flat
+        // enough, less at the ends. Not on the tail, which is never still.
+        snow(much, row, lift) {
+            this.fallen = [];
+            if (much < 0.05) return;
+            const top = Array.from({ length: COLS }, (_, c) => {
+                for (let r = -TOP; r < ROWS - 4; r++) if (row(r)[c]) return this.tailAt.has(r * 100 + c) ? null : r;
+                return null;
+            });
+            for (let a = 0; a < COLS; a++) {
+                if (top[a] === null) continue;
+                let b = a;
+                while (b + 1 < COLS && top[b + 1] !== null && Math.abs(top[b + 1] - top[b]) < 2) b++;
+                for (let c = a; c <= b && b - a > 3; c++) {
+                    const most = min(3, min(c - a, b - c) + 0.6), deep = Math.round(much * most * (0.85 + 0.3 * frac(c * 0.618)));
+                    for (let k = 1; k <= deep && top[c] - k >= -TOP; k++) row(top[c] - k)[c] = k === deep ? 'e' : 'n';
+                    if (deep) this.fallen.push([OX + (c + 0.5 + this.shift) * S, OY + (top[c] - deep + lift) * S]);
+                }
+                a = b;
+            }
+        }
+        // Points on it, in px in the window: where it falls from.
+        snowline() {
+            const m = this.svg.getScreenCTM();
+            return m && this.fallen ? this.fallen.filter((_, i) => i % 3 === 1).map(([x, y]) => new DOMPoint(x, y).matrixTransform(m)) : [];
         }
         butterfly(p) {
             if (!p.bf) { this.bf.setAttribute('opacity', 0); return; }
@@ -1458,12 +1544,14 @@ window.CatMascot = window.CatMascot || (() => {
                 const r = Math.floor(kk / 100), c = kk % 100;
                 g[r][c] = !fill.has(key(r, c - 1)) && s > 0.42 && s < 0.86 ? 'b' : 'B';
             }
+            this.tailAt = new Set(fill.keys());
             for (const kk of fill.keys()) {
                 const r = Math.floor(kk / 100), c = kk % 100;
                 for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
                     const rr = r + dr, cc = c + dc;
                     if (!inGrid(rr, cc) || fill.has(key(rr, cc))) continue;
                     g[rr][cc] = 'K';
+                    this.tailAt.add(key(rr, cc));
                 }
             }
         }
@@ -1551,7 +1639,20 @@ window.CatMascot = window.CatMascot || (() => {
         let raf = 0, last = 0, inView = true, bf = null, pointer = null, pointerAt = -1e9;
         let clicks = [], annoyedUntil = 0, grumbles = 0, madLevel = 0, madPop = 0, madTimer = 0;
 
-        const drawNow = () => { const p = motion.pose; p.bf = bfAt(); p.mad = madLevel; p.madPop = madPop; view.draw(p, 0, true); };
+        // The snow on it at Christmas, 0 to 1, and what throws it off
+        let snow = santa ? 0.3 : 0, bare = 0;
+        function snowing(dt) {
+            if (!santa) { snow = 0; return; }
+            if (motion.jolt > 75) shed();
+            else if (motion.t > bare) snow = Math.min(1, snow + dt / 60);
+        }
+        function shed() {
+            bare = motion.t + 1.5;
+            if (snow < 0.08) return;
+            window.Holidays?.scatter?.(view.snowline().map(q => ({ x: q.x, y: q.y, vx: (Math.random() - 0.5) * 150, vy: -30 - 80 * Math.random(), r: 1 + 1.6 * snow * (0.5 + 0.5 * Math.random()) })));
+            snow = 0;
+        }
+        const drawNow = () => { const p = motion.pose; p.snow = santa && motion.still ? 0.8 : snow; p.bf = bfAt(); p.mad = madLevel; p.madPop = madPop; view.draw(p, 0, true); };
         function setStyle(name) {
             name = name === 'pixel' ? 'pixel' : 'vector';
             if (name === styleName) return;
@@ -1576,6 +1677,7 @@ window.CatMascot = window.CatMascot || (() => {
             const from = form;
             pending = null;
             calm();
+            if (from) shed();
             setForm(next);
             const waking = !motion.still && !!from && (wake ?? (from === 'sleep' || ((from === 'loaf' || from === 'sphinx') && next === 'sit' && Math.random() < 0.4)));
             if (from && !motion.still) {
@@ -1660,7 +1762,9 @@ window.CatMascot = window.CatMascot || (() => {
             live();
             aim(now);
             motion.advance(dt);
+            snowing(dt);
             const p = motion.pose;
+            p.snow = snow;
             p.bf = bfAt();
             // The anger mark: in quickly when it is annoyed, out slowly after; a pop at each press.
             const mad = annoyed() ? 1 : 0;
@@ -1748,6 +1852,8 @@ window.CatMascot = window.CatMascot || (() => {
             pose(name) { if (STATES[name]) { go(name); run(); } },
             play(name) { if (name === 'butterfly') bfStart(); else doMove(name); run(); },
             wake: run,
+            // What it sits on shakes: the snow comes off.
+            shed,
             // Pressed too fast lately: it is ignoring presses.
             get annoyed() { return annoyed(); },
             stop,

@@ -74,9 +74,10 @@ loads the script:
   `data-enabled="false"`. On a wide screen every website keeps the defaults
   (bottom right, 20px from the side, on the bottom edge, 150px wide), so the
   cat and its bubble sit and look the same everywhere; change them only for
-  narrow screens. The one exception is this website's home page, where
+  narrow screens. The exceptions are the two home pages: here
   [js/city.js](js/city.js) puts the cat on the roof of one of the buildings on
-  the right, and it sways with that building.
+  the right, and it sways with that building; on eriseldagoga.com `js/sea.js` puts
+  it in a boat.
 - **Which cat**: `data-style="vector"` (the default: smooth shapes and a bold
   line) or `data-style="pixel"` (a pixel sprite). Both move the same way. A
   website's script can also switch it: `CatCompanion.configure({ style: 'pixel' })`.
@@ -113,11 +114,15 @@ more entry in the script's `HOLIDAYS` list. There is one so far:
 
 **Christmas**, from **1 December to 5 January** (on 6 January it is off).
 
-- **Snow** falls, and settles on the flat top of whatever has a box you can see
-  (buttons, cards, modules, fields, pictures), short of any rounded corner,
-  building up into drifts that move with them. What lies flat inside a card (its
-  text, panels, pictures) is under the card's snow and gets none; buttons and
-  links stand up from it and get their own.
+- **Snow** falls, and settles on a few things only, where it builds up into drifts
+  that move with them: the flat top of a wide box you can see (a card, a module, a
+  picture), short of any rounded corner. What is close under one with snow is
+  sheltered by it, and what lies inside a card, a button or a field gets none; there
+  are about six in a window at most. What has snow keeps it as the page is scrolled.
+- **The city** on this website's home page has snow on its roofs, and shakes it off
+  in a tremor; it dissolves in the river, and in the sea on eriseldagoga.com. A script
+  that draws on a canvas joins in with `Holidays.places` and `Holidays.scatter` (see
+  the top of the file).
 - Only what can be seen gets snow. What appears (a module opened, say) gets a
   flurry of flakes and starts piling; when it hides again, its snow bursts off.
 - **Dialogs, menus and dropdowns are above the snow**, on every website, and get
@@ -135,7 +140,8 @@ more entry in the script's `HOLIDAYS` list. There is one so far:
   a round picture, `roof` along a card's top; without a value it chooses by the
   element's shape).
 - **The cat** wears a Santa hat: [js/cat-companion.js](js/cat-companion.js) draws it
-  while `<html data-holiday="christmas">`, and lifts its speech bubble over it.
+  while `<html data-holiday="christmas">`, and lifts its speech bubble over it. Snow
+  gathers on the cat until it hops, sneezes, changes its pose or is pressed.
 
 A page has the holidays where it loads the script:
 
@@ -144,7 +150,7 @@ A page has the holidays where it loads the script:
 ```
 
 Snow never settles on `data-no-snow` elements (or inside them), on what screen
-readers skip, or on the cat. With `prefers-reduced-motion` no snow falls and the
+readers skip. With `prefers-reduced-motion` no snow falls and the
 lights hold still; the drifts stay. Websites that embed Stando or Syllabase have
 the holidays only where they ask for them, whether or not they have the cat:
 `data-stando-holiday` or `data-teaching-holiday` on the embed's script tag. To try
