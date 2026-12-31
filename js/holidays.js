@@ -1173,7 +1173,7 @@ window.Holidays = window.Holidays || (() => {
             canvas = document.createElement('canvas');
             canvas.className = 'holiday-canvas';
             canvas.setAttribute('aria-hidden', 'true');
-            canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:' + LAYER + ';'
+            canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;height:100lvh;pointer-events:none;z-index:' + LAYER + ';' // lvh: the same while the bars of a phone slide away
                 + 'margin:0;border:0;padding:0;background:transparent;overflow:visible;';
             printStyle = document.createElement('style');
             printStyle.textContent = '@media print { .holiday-canvas { display: none !important; } }';

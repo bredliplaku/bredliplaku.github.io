@@ -9,6 +9,8 @@
      plastic hinges form at the ends of its beams (and at the foot of the columns): yellow,
      orange, red. The strength goes with the storey shear, so that they spread over the height
      and no storey is the soft one. No building ever falls; when it is quiet they are repaired.
+   • Under the bridge is a river. A tremor throws it from bank to bank, and a pointer that moves
+     through it sends waves out.
    • The cat companion sits on a roof on the right, and is very heavy: its building sways slowly,
      and the cat with it. Its words stay where they are.
    • In the dark theme the windows are lit and the cars have lights.
@@ -27,14 +29,19 @@
     const WAVE = 760;                           // px/s: a tremor along the ground
     const HINGES = ['#ffca28', '#fb8c00', '#e53935'];
     const COLOURS = {
-        light: { line: '57, 73, 171', frame: 0.34, far: 0.055, ground: 0.4, window: '57, 73, 171', lit: 0.17, glass: 0.035, front: '57, 73, 171', rear: '57, 73, 171', car: 0.6 },
-        dark: { line: '140, 158, 255', frame: 0.36, far: 0.05, ground: 0.42, window: '255, 205, 120', lit: 0.72, glass: 0.03, front: '255, 236, 190', rear: '255, 92, 80', car: 0.9 },
+        light: { line: '57, 73, 171', frame: 0.34, far: 0.055, ground: 0.4, window: '57, 73, 171', lit: 0.17, glass: 0.035, front: '57, 73, 171', rear: '57, 73, 171', car: 0.6, water: '2, 119, 189', deep: 0.17, shine: 0.5 },
+        dark: { line: '140, 158, 255', frame: 0.36, far: 0.05, ground: 0.42, window: '255, 205, 120', lit: 0.72, glass: 0.03, front: '255, 236, 190', rear: '255, 92, 80', car: 0.9, water: '79, 179, 247', deep: 0.2, shine: 0.55 },
     };
 
     const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
     canvas.className = 'city';
     canvas.setAttribute('aria-hidden', 'true');
     document.body.prepend(canvas);
+    // As high as the window with the bars of a phone open: it stays the same while they slide away
+    const pole = document.createElement('div');
+    pole.style.cssText = 'position:absolute;top:0;width:0;height:100vh;height:100svh;visibility:hidden;pointer-events:none';
+    document.body.prepend(pole);
+    const eye = window.visualViewport;          // what a visitor who zooms with two fingers sees
 
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
     const dark = window.matchMedia('(prefers-color-scheme: dark)');
@@ -49,7 +56,9 @@
     };
 
     let W = 0, H = 0, ground = 0, top = 0;      // px: the canvas, the ground in it, its top on the page
+    let sharp = 0;                              // dots of the canvas in a px
     let half = 0, tower = 0, goal = 0;          // px: the bridge, from its middle to a pylon, and its height, now and soon
+    let deck = 0, ramp = 0, shore = 0;          // px: its road over the ground, the way up to it; the river, from its middle to a bank
     let homes = [], far = [], cars = [], crane = null;
     let seat = null, cat = null;                // the building that the cat sits on, and the cat
     let tremors = [], time = 0, born = 0, shaken = -99;
@@ -79,32 +88,37 @@
     const bay = (b, i) => i > b.step ? [b.from, b.to] : [0, b.bays]; // the bays of storey i
 
     function lay() {
-        const page = document.documentElement, wide = page.clientWidth, y = copyright.getBoundingClientRect().top + window.scrollY - 9;
+        const page = document.documentElement, wide = page.clientWidth, from = page.getBoundingClientRect().top;
+        const end = Math.floor(footer.getBoundingClientRect().bottom - from), view = pole.offsetHeight;
+        const y = copyright.getBoundingClientRect().top - from - 15, below = end - Math.round(y);
         const strip = document.getElementById('portfolio'), small = wide < 700;
-        const room = strip ? y - (strip.getBoundingClientRect().bottom + window.scrollY) : 90;
-        const high = small ? clamp(page.clientHeight * 0.187, 112, 158) : clamp(window.innerHeight * 0.44, 200, 400);
-        const tall = high + (small ? 26 : 70), dpr = Math.min(2, window.devicePixelRatio || 1);
-        const size = [wide, Math.round(tall + 14), dpr].join();
-        goal = small ? 56 : clamp(room + 14, 50, 84); // under the portfolio
+        const room = strip ? y - (strip.getBoundingClientRect().bottom - from) : 90;
+        const high = small ? clamp(84 + (view - 664) * 0.28, 74, 134) : clamp(view * 0.44, 200, 400);
+        const tall = high + (small ? 26 : 70);
+        const size = [wide, Math.round(tall), below].join();
+        // The road goes over the button for the theme, where that is under the bridge
+        const knob = document.getElementById('theme-toggle-icon')?.getBoundingClientRect().top - from;
+        deck = clamp(knob > y - 90 ? y - knob + 7 : 0, small ? 24 : 30, 80);
+        goal = deck + (small ? 36 : clamp(room + 14 - deck, 36, 54)); // under the portfolio
         if (lay.size === size) { // the page above it changed: the city stays as it is
             top = Math.round(y) - ground;
             canvas.style.top = `${top}px`;
             if (seat) window.CatCompanion.element.style.top = `${top + ground - seat.h}px`;
+            sharpen();
             return;
         }
         lay.size = size;
-        W = wide; ground = Math.round(tall); H = ground + 14; top = Math.round(y) - ground;
-        canvas.width = Math.round(W * dpr);
-        canvas.height = Math.round(H * dpr);
-        canvas.style.cssText = `top:${top}px;width:${W}px;height:${H}px`;
-        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        W = wide; ground = Math.round(tall); H = ground + below; top = Math.round(y) - ground;
+        canvas.style.cssText = `top:${top}px;width:${W}px;height:${H}px;--below:${below}px`;
 
         half = small ? clamp(W * 0.15, 46, 90) : 285; // a short bridge on a phone, and more of the city
         tower = goal;
+        ramp = small ? 34 : 130; shore = half + (small ? 5 : 22);
+        fill();
         homes = []; far = []; crane = null;
         const scale = small ? 1.12 : 1;
         for (const side of [-1, 1]) {
-            const rnd = chance((small ? 313 : SEED) + side), reach = W / 2 - half, start = half + (small ? 9 : 34);
+            const rnd = chance((small ? 313 : SEED) + side), reach = W / 2 - half, start = half + (small ? 13 : 40);
             // From the bridge outwards, so that a wider window only has more of it
             for (let d = start, i = 0; d < W / 2 + 20 && i < 40; i++) {
                 const bays = 2 + Math.floor(rnd() * 3.4), bw = (15 + rnd() * 9) * scale, sh = (14 + rnd() * 5) * scale;
@@ -130,6 +144,20 @@
         welcome();
         const rnd = chance(SEED + 9);
         cars = Array.from({ length: Math.round(clamp(W / 190, 3, 9)) }, () => ({ x: rnd() * W, v: (24 + rnd() * 26) * scale * (rnd() < 0.5 ? -1 : 1) }));
+        sharp = 0;
+        sharpen();
+    }
+
+    // As many dots as the screen has for it, also when it is zoomed in: a canvas is not drawn again
+    // by the browser then, only enlarged. It ends where a phone would run out of memory.
+    function sharpen() {
+        const dots = window.devicePixelRatio || 1, most = Math.min((W < 1000 ? 4096 : 8192) / W, Math.sqrt(16e6 / (W * H)));
+        const want = Math.max(dots, Math.min(most, dots * (eye?.scale || 1)));
+        if (Math.abs(want - sharp) < 0.02 * want) return;
+        sharp = want;
+        canvas.width = Math.round(W * sharp);
+        canvas.height = Math.round(H * sharp);
+        draw();                                 // now: it is empty after this
     }
 
     /* === THE CAT ===
@@ -221,11 +249,120 @@
         tremors = tremors.filter(q => time - q.t < 5 + W / WAVE);
     }
 
+    /* === THE RIVER ===
+       Shallow water: the surface (h, px over its level) falls where the water flows apart, and the
+       water (q, px/s) runs down the slope of the surface. Its banks move with the ground, so that in
+       a tremor it is left behind, piles up at one bank and runs to the other:
+
+           ∂q/∂t = -g ∂h/∂x - a(x, t) - r q,     ∂h/∂t = -d ∂q/∂x,     q = 0 at the banks
+
+       Where it hits a bank or a pylon hard it splashes, and the drops make rings where they fall. */
+    const CELL = 3, SPEED = 105, FALL = 380;    // px; px/s: a wave on it; px/s²
+    const level = 5, TALL = 14;                 // px: its surface under the ground; no wave is higher, so that it stays in its bed
+    let h = new Float32Array(0), q = h, drops = [], wet = false, high = 0;
+    const hand = { x: 0, to: 0, force: 0, turn: 0 }; // the pointer in the water
+    function fill() {
+        h = new Float32Array(Math.round(2 * shore / CELL)); q = new Float32Array(h.length + 1);
+        drops = []; wet = false; high = hand.force = 0;
+    }
+    const cell = x => clamp(Math.round((x - W / 2 + shore) / CELL), 0, h.length - 1);
+    const breeze = x => calm.matches ? 0 : 0.7 * Math.sin(x * 0.075 - time * 1.5) + 0.5 * Math.sin(x * 0.043 + time * 1.1 + 2);
+    const surface = i => TALL * Math.tanh(h[i] / TALL) + breeze(i * CELL);
+    const splash = (x, up) => { if (drops.length < 90) drops.push({ x, y: ground + level, vx: (Math.random() - 0.5) * 70, vy: -up * (0.6 + 0.6 * Math.random()) }); };
+    // The pointer pushes the water to and fro, softly and over some width, so that waves roll away from
+    // it: one for every so many px that it goes, and a few more after it stops
+    function stir(dt) {
+        const long = clamp(shore * 0.5, 58, 84), wide = long / 6;
+        const go = (hand.to - hand.x) * (1 - Math.exp(-dt / 0.07)), way = Math.abs(go) + SPEED * dt, parts = Math.ceil(way / 5);
+        const much = 21 / wide * hand.force * clamp(1.15 - high / 6) * way / parts; // no more when they are high
+        for (let p = 0; p < parts; p++) {
+            const at = (hand.x + go * (p + 0.5) / parts - W / 2 + shore) / CELL, reach = 3 * wide / CELL;
+            hand.turn += way / parts * TAU / long;
+            for (let i = Math.max(1, Math.ceil(at - reach)); i <= Math.min(h.length - 1, at + reach); i++) q[i] += much * Math.cos(hand.turn) * Math.exp(-(((i - at) * CELL / wide) ** 2) / 2);
+        }
+        hand.x += go;
+        hand.force *= Math.exp(-dt / 0.45);
+        if (hand.force < 0.03) hand.force = 0;
+    }
+    function flow(dt) {
+        const shaking = tremors.length > 0, n = h.length;
+        if (!shaking && !wet && !drops.length && !hand.force) return;
+        if (hand.force) stir(dt);
+        const push = new Float32Array(n + 1);
+        if (shaking) { // how the ground speeds up, at every 12th place, and between them
+            const e = 0.012, a = [];
+            for (let i = 0; i <= n + 12; i += 12) {
+                const x = W / 2 - shore + i * CELL, now = shake(x)[0]; time += e; const next = shake(x)[0]; time -= 2 * e; const last = shake(x)[0]; time += e;
+                a.push((next - 2 * now + last) / (e * e));
+            }
+            for (let i = 0; i <= n; i++) { const m = i / 12, j = Math.floor(m); push[i] = 1.05 * (a[j] + (a[j + 1] - a[j]) * (m - j)); }
+        }
+        const steps = Math.ceil(dt * SPEED / CELL / 0.7), t = dt / steps, k = SPEED * SPEED / FALL / CELL;
+        for (let s = 0; s < steps; s++) {
+            for (let i = 1; i < n; i++) q[i] = (q[i] - t * (FALL * (h[i] - h[i - 1]) / CELL + push[i])) * (1 - 0.75 * t);
+            for (let i = 0; i < n; i++) h[i] -= t * k * (q[i + 1] - q[i]);
+        }
+        high = 0;
+        for (let i = 0; i < n; i++) high = Math.max(high, Math.abs(h[i]));
+        if (time - shaken < 15) for (const x of [-shore + 3, shore - 3, -half, half]) if (h[cell(W / 2 + x)] > 6 && Math.random() < dt * 45) splash(W / 2 + x + (Math.random() - 0.5) * 9, 60 + 6 * Math.min(12, h[cell(W / 2 + x)]));
+        for (const o of drops) {
+            o.vy += FALL * dt; o.x += o.vx * dt; o.y += o.vy * dt;
+            if (o.vy > 0 && o.y > ground + level - surface(cell(o.x))) { o.gone = true; if (Math.abs(o.x - W / 2) < shore) for (let i = -2; i <= 2; i++) h[clamp(cell(o.x) + i, 0, n - 1)] += (i ? 0.35 : -1.1); }
+        }
+        drops = drops.filter(o => !o.gone);
+        wet = high > 0.12;
+        if (!wet && !shaking && !hand.force) { h.fill(0); q.fill(0); }
+    }
+    function water(C, open) {
+        const n = h.length, x0 = W / 2 - shore, y = i => ground + level + (1 - open) * 26 - surface(i), bed = Math.max(H, ground + level + 12);
+        const lines = g.createLinearGradient(0, ground + level - 8, 0, bed);
+        lines.addColorStop(0, `rgba(${C.water}, ${C.deep * 1.5})`); lines.addColorStop(1, `rgba(${C.water}, ${C.deep * 0.25})`);
+        g.save();
+        g.beginPath();
+        g.moveTo(x0 - 7, 0); g.lineTo(x0 - 7, ground - 14); g.lineTo(x0 - 3, ground); g.lineTo(x0 + 16, bed); // the banks go down inwards
+        g.lineTo(W - x0 - 16, bed); g.lineTo(W - x0 + 3, ground); g.lineTo(W - x0 + 7, ground - 14); g.lineTo(W - x0 + 7, 0);
+        g.clip();
+        g.beginPath();
+        g.moveTo(x0 - 8, y(0));
+        for (let i = 0; i < n; i++) g.lineTo(x0 + (i + 0.5) * CELL, y(i));
+        g.lineTo(W - x0 + 8, y(n - 1));
+        g.lineWidth = 1.3; g.strokeStyle = `rgba(${C.water}, ${C.shine})`; g.stroke();
+        g.lineTo(W - x0 + 8, bed); g.lineTo(x0 - 8, bed);
+        g.fillStyle = lines; g.fill();
+        // The pylons in it, broken by the waves, and the light on them
+        g.beginPath();
+        for (const s of [-1, 1]) for (const o of [-3, 3]) {
+            const x = W / 2 + s * half + o, i = cell(x);
+            for (let d = 2; d < bed - ground - level; d += 2) { const w = (h[clamp(i + (d >> 1), 0, n - 1)] - h[clamp(i - (d >> 1), 0, n - 1)]) * 0.5 + Math.sin(d * 0.8 - time * 2.4) * 0.05 * d; g[d === 2 ? 'moveTo' : 'lineTo'](x + w, ground + level + d); }
+        }
+        g.lineWidth = 1; g.strokeStyle = `rgba(${C.line}, ${C.frame * 0.45})`; g.stroke();
+        g.beginPath();
+        for (let k = 0; k < shore / 11; k++) {
+            const m = (k * 0.618034) % 1, d = 5 + ((k * 0.381966 * 7) % 1) * Math.max(3, bed - ground - level - 8), long = (5 + 11 * ((k * 0.7549) % 1)) * (0.75 + 0.25 * Math.sin(time * 0.9 + k * 2));
+            const x = x0 + 14 + m * (2 * shore - 28) + 3 * Math.sin(time * 0.35 + k), i = cell(x), at = ground + level + d - surface(i) * (1 - d / 60);
+            g.moveTo(x - long / 2, at); g.lineTo(x + long / 2, at);
+        }
+        g.lineWidth = 0.9; g.strokeStyle = `rgba(${C.water}, ${C.shine * 0.42})`; g.stroke();
+        g.restore();
+        g.fillStyle = `rgba(${C.water}, ${Math.min(1, C.shine * 1.4)})`;
+        g.beginPath();
+        for (const o of drops) { g.moveTo(o.x + 1.3, o.y); g.arc(o.x, o.y, 1.3, 0, TAU); }
+        g.fill();
+    }
+
     /* === THE DRAWING === */
     function draw() {
         const html = document.documentElement, set = html.dataset.theme;
         const night = set === 'dark' || (set !== 'light' && dark.matches), C = COLOURS[night ? 'dark' : 'light'];
         const age = calm.matches ? 99 : time - born;
+        g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+        g.save();
+        if (awake && eye?.scale > 1.05) {       // zoomed in: only what is seen, and a little round it
+            const w = eye.width, h = eye.height;
+            g.beginPath();
+            g.rect(eye.pageLeft - w / 4, eye.pageTop - top - h / 4, w * 1.5, h * 1.5);
+            g.clip();
+        }
         g.clearRect(0, 0, W, H);
         g.lineCap = 'round';
 
@@ -296,6 +433,7 @@
         g.fill(walls);
 
         const open = ease(clamp((age - 0.2) / 1.3));
+        water(C, open);
         bridge(frames, thin, open);
         if (crane) lift(frames, thin, clamp((age - 0.9) / 0.9), C);
 
@@ -310,43 +448,59 @@
         // The ground writes the tremor down as it goes by.
         g.beginPath();
         const reach = W / 2 * ease(clamp(age / 1.1));
-        for (let x = W / 2 - reach; x <= W / 2 + reach; x += tremors.length ? 3 : reach || 1) g.lineTo(x, ground + (tremors.length ? shake(x)[1] : 0));
+        for (const s of [-1, 1]) { // from its edge to the river, and down the bank
+            const lands = Math.max(shore + 3, reach);
+            g.moveTo(W / 2 + s * lands, ground + (tremors.length ? shake(W / 2 + s * lands)[1] : 0));
+            for (let d = lands; d > shore + 3; d -= tremors.length ? 3 : lands) g.lineTo(W / 2 + s * Math.max(d, shore + 3), ground + (tremors.length ? shake(W / 2 + s * d)[1] : 0));
+            g.lineTo(W / 2 + s * (shore + 3), ground); g.quadraticCurveTo(W / 2 + s * (shore - 1), ground + 1, W / 2 + s * (shore - 5), ground + 13);
+        }
         g.lineWidth = 1.4;
         g.strokeStyle = `rgba(${C.line}, ${C.ground})`;
         g.stroke();
 
         if (age > 1.6) for (const c of cars) {
-            const y = ground - 2.6 + (tremors.length ? shake(c.x)[1] : 0), way = Math.sign(c.v), a = C.car * clamp((age - 1.6) / 0.8);
+            const y = ground - 2.6 - road(c.x) + (tremors.length ? shake(c.x)[1] : 0), way = Math.sign(c.v), a = C.car * clamp((age - 1.6) / 0.8);
             g.fillStyle = `rgba(${C.front}, ${a})`;
             g.fillRect(c.x + (way > 0 ? 2 : -4), y - 1, 2, 2);
             g.fillStyle = `rgba(${C.rear}, ${a * 0.8})`;
             g.fillRect(c.x + (way > 0 ? -4 : 2), y - 1, 2, 2);
         }
+        g.restore();
     }
+
+    // The road: along the ground, up the ramps, and a little higher in the middle of the river
+    const road = x => {
+        const d = Math.abs(x - W / 2);
+        return d < half ? deck * (1 + 0.07 * (1 - (d / half) ** 2)) : deck * ease(clamp((half + ramp - d) / ramp));
+    };
 
     // Two pylons, the cables over them, and the road between
     function bridge(frames, thin, open) {
-        const m = W / 2, side = Math.min(half * 0.34, W / 2 - half + 20), low = 7, tops = [-1, 1].map(s => {
+        const m = W / 2, side = ramp * 0.8, low = 5, foot = ground + level + 3, tops = [-1, 1].map(s => {
             const [a, b] = tremors.length ? shake(m + s * half) : [0, 0];
             return { x: m + s * half, a: a * 1.6, y: ground - tower * open + b * 0.4 };
         });
+        const heave = (d) => tremors.length ? shake(m + d * half)[1] * 1.6 * (1.3 - Math.min(1, d * d)) : 0;
         for (const t of tops) for (const o of [-3, 3]) {
-            frames.moveTo(t.x + o, ground);
+            frames.moveTo(t.x + o, foot);
             frames.quadraticCurveTo(t.x + o, (ground + t.y) / 2, t.x + o * 0.6 + t.a, t.y);
         }
+        for (const t of tops) { frames.moveTo(t.x - 7, foot); frames.lineTo(t.x + 7, foot); }
+        const far = (half + ramp) * open, rise = x => ground - road(x) * open + (Math.abs(x - m) < half + ramp ? heave((x - m) / half) : 0);
+        for (const o of [0, 2.6]) for (let x = m - far, first = true; x <= m + far; x += 6, first = false) { if (o && Math.abs(x - m) > half + ramp * 0.62) { first = true; continue; } frames[first || (o && Math.abs(x - 6 - m) > half + ramp * 0.62) ? 'moveTo' : 'lineTo'](x, rise(x) + o); }
+        for (const s of [-1, 1]) for (let k = 1; k < (ramp > 60 ? 4 : 2); k++) { const x = m + s * (half + (ramp > 60 ? 4 + k * 27 : 14)); thin.moveTo(x, rise(x) + 2.6); thin.lineTo(x, ground + (Math.abs(x - m) < shore ? level : 0)); }
         if (open < 0.6) return;
-        const show = (open - 0.6) / 0.4, dip = (d) => low + (tower - low) * d * d; // d: 0 in the middle, 1 at a pylon
-        const heave = (d) => tremors.length ? shake(m + d * half)[1] * 1.6 : 0;
+        const show = (open - 0.6) / 0.4, dip = (d) => deck * 1.07 + low + (tower - deck * 1.07 - low) * d * d; // d: 0 in the middle, 1 at a pylon
         for (const s of [-1, 1]) {
             const t = tops[(s + 1) / 2];
             frames.moveTo(t.x + t.a, t.y);
-            for (let d = 1; d >= 1 - show; d -= 0.05) frames.lineTo(m + s * d * half + t.a * d, ground - dip(d) + heave(s * d));
+            for (let k = 0; k <= 20; k++) { const d = 1 - show * k / 20; frames.lineTo(m + s * d * half + t.a * d, ground - dip(d) + heave(s * d)); }
             frames.moveTo(t.x + t.a, t.y);
-            frames.quadraticCurveTo(t.x + s * side * 0.45, ground - tower * 0.36, t.x + s * side * show, ground - 1 - tower * (1 - show));
+            frames.quadraticCurveTo(t.x + s * side * 0.4, ground - deck - (tower - deck) * 0.3, t.x + s * side * show, ground - road(t.x + s * side) - (tower - deck) * (1 - show));
             for (let d = 0.94; d > Math.max(0.16, 1 - show); d -= 0.06) {
                 const x = m + s * d * half;
                 thin.moveTo(x + t.a * d, ground - dip(d) + heave(s * d));
-                thin.lineTo(x, ground);
+                thin.lineTo(x, ground - road(x) + heave(s * d));
             }
         }
     }
@@ -376,7 +530,7 @@
     let last = 0, awake = 0, seen = true, switched = 0;
     const frame = (now) => {
         awake = requestAnimationFrame(frame);
-        const busy = tremors.length || time - born < 3 || homes.some(b => b.stirred);
+        const busy = tremors.length || wet || hand.force || drops.length || time - born < 3 || homes.some(b => b.stirred);
         if (now - last < (busy ? 7 : 30)) return; // the wind needs few frames
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
@@ -389,6 +543,7 @@
         }
         for (const b of homes) for (const l of b.lights) l.a = clamp(l.a + (l.on ? dt : -dt) * 0.9);
         move(dt);
+        flow(dt);
         draw();
     };
     const go = () => {
@@ -411,11 +566,17 @@
         shaken = time;
         homes.forEach(b => { b.stirred = true; });
     };
-    let px = null, pt = 0;
+    let px = null, py = 0, pt = 0;
     window.addEventListener('pointermove', (e) => {
+        if (!e.isPrimary) return;               // the second finger of a zoom
         const x = e.pageX, y = e.pageY - top, dt = (e.timeStamp - pt) / 1000, v = px === null || dt > 0.1 ? 0 : (x - px) / Math.max(dt, 0.004);
-        px = x; pt = e.timeStamp;
-        if (!v || y < 0 || calm.matches) return;
+        const scrolls = e.pointerType === 'touch' && Math.abs(e.clientY - py) >= Math.abs(x - px);
+        px = x; py = e.clientY; pt = e.timeStamp;
+        if (!v || y < 0 || scrolls || calm.matches) return;
+        if (Math.abs(x - W / 2) < shore && y > ground + level - 14) {
+            if (!hand.force) { hand.x = x; hand.turn = v < 0 ? Math.PI : 0; } // the first wave goes its way
+            hand.to = x; hand.force = Math.max(hand.force, clamp(0.4 + Math.abs(v) / 500));
+        }
         for (const b of homes) {
             if (x < b.x - 4 || x > b.x + b.w + 4 || y < ground - b.h - 6) continue;
             const at = (ground - y) / b.sh;
@@ -425,6 +586,12 @@
     }, { passive: true });
     document.addEventListener('click', (e) => {
         if (calm.matches || !e.detail || e.target.closest('a, button, .portfolio, #cat-companion, [role="dialog"]')) return;
+        if (Math.abs(e.pageX - W / 2) < shore && e.pageY - top > ground + level - 14) { // a stone into the river
+            const i = cell(e.pageX);
+            for (let k = -4; k <= 4; k++) h[clamp(i + k, 0, h.length - 1)] -= 9 * Math.exp(-k * k / 5);
+            for (let k = 0; k < 7; k++) splash(e.pageX, 95);
+            wet = true;
+        }
         tremor(e.pageX);
     });
 
@@ -435,6 +602,8 @@
     go();
     new ResizeObserver(again).observe(document.body);
     window.addEventListener('resize', again);
+    let zoomed;
+    eye?.addEventListener('resize', () => { clearTimeout(zoomed); zoomed = setTimeout(sharpen, 120); }); // when the fingers rest
     new IntersectionObserver((list) => { seen = list.at(-1).isIntersecting; go(); }).observe(canvas);
     new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     dark.addEventListener('change', draw);
@@ -444,7 +613,7 @@
         tremor,
         get state() {
             const most = homes.flatMap(b => [...b.most]);
-            return { homes: homes.length, stirred: homes.filter(b => b.stirred).length, tremors: tremors.length, hinges: most.filter(m => m > 0).length, worst: +Math.max(...most).toFixed(1), cat: seat && { storeys: seat.n, roof: +((seat.to - seat.from) * seat.bw).toFixed(), mass: +seat.mass.toFixed(1), at: +seat.s[seat.n].toFixed(2) } };
+            return { homes: homes.length, stirred: homes.filter(b => b.stirred).length, tremors: tremors.length, river: +high.toFixed(1), hinges: most.filter(m => m > 0).length, worst: +Math.max(...most).toFixed(1), cat: seat && { storeys: seat.n, roof: +((seat.to - seat.from) * seat.bw).toFixed(), mass: +seat.mass.toFixed(1), at: +seat.s[seat.n].toFixed(2) } };
         },
     };
 })();

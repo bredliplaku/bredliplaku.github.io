@@ -24,7 +24,7 @@
 | [**Stando**](https://bredliplaku.com/stando/) ([demo](https://bredliplaku.com/stando/demo/)) | Smart Attendance replaces paper-based attendance with NFC |
 | [**Syllatest**](https://syllabase.al/exam/) | Course exams and quizzes, and their results; a part of Syllabase |
 | [**Figura**](projects/figura/) | Redraws the charts in an Excel workbook and saves them at an exact size and DPI, as PNG, JPEG or SVG |
-| [**SEMAp**](projects/semap/) | Converts hinges from SEMAp to SAP2000 |
+| [**SEMAp**](projects/semap/) | Imports SEMAp hinge properties into SAP2000 |
 | [**Glyph**](projects/glyph/) | Adds student names to exam PDFs and downloads the copies as a ZIP |
 | [**Performance Portal**](projects/eval.html) | Academic staff evaluation form and live ranking, stored in Google Sheets |
 | [**Projects**](projects/) | The folder with these tools and the EIS userscripts |
