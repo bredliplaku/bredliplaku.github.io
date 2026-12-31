@@ -48,7 +48,7 @@ Each tool has its own folder. These files are shared or used by the home page:
 | [js/deck.js](js/deck.js) | The deck of cards on the home page, one group at a time; eriseldagoga.com loads this same file |
 | [js/city.js](js/city.js) | The city at the foot of the home and 404 pages: frame buildings that sway, yield and are repaired; a click beside the links sends a tremor |
 | [js/cat-companion.js](js/cat-companion.js) | The cat companion of every website (below) |
-| [js/holidays.js](js/holidays.js) | The holidays on every website, such as Christmas: snow, lights, the cat's Santa hat (below) |
+| [js/holidays.js](js/holidays.js) | The holidays on every website: snow and lights at Christmas, and one small decoration for each of the others (below) |
 | [miscellaneous/](miscellaneous/) | Site assets: the logo (`logo.svg`; `logo.png` without a background, `logo-background.png` with one; `badge` is the one-colour version) and `fonts/`, the web fonts of the home and 404 pages |
 
 ### 🐈 The cat companion
@@ -111,9 +111,40 @@ page of this website, eriseldagoga.com, Stando and Syllabase from
 `https://bredliplaku.com/js/holidays.js`. Each holiday turns itself on every year
 by the visitor's own date, and a page left open over midnight turns it on or off
 then. While one is on, `<html>` names it in `data-holiday`. A new holiday is one
-more entry in the script's `HOLIDAYS` list. There is one so far:
+more entry in the script's `HOLIDAYS` list, and what it looks like one more in `LOOKS`.
 
-**Christmas**, from **1 December to 5 January** (on 6 January it is off).
+| Holiday | On | What it shows |
+|---|---|---|
+| `new-year` | 31 December to 2 January | Christmas's snow and lights, with small fireworks |
+| `christmas` | 1 December to 5 January | Snow and lights (below) |
+| `kosovo-independence` | 16 to 18 February | The flag and a little confetti |
+| `teachers-day` | 7 March | Books with an apple, and a paper plane now and then |
+| `womens-day` | 8 March | Tulips that grow and open |
+| `summer-day` | 12 to 15 March | A bouquet and a few petals |
+| `nevruz` | 20 to 23 March | A bowl of wheat that grows while the page is open |
+| `easter` | Good Friday to Easter Monday | Painted eggs that peek out, and hide from the pointer |
+| `orthodox-easter` | Good Friday to Easter Monday | Two red eggs, knocked together |
+| `childrens-day` | 1 June | A pinwheel, which the pointer turns faster, and a few balloons |
+| `alphabet` | 20 to 23 November | Words that drop in letter by letter |
+| `independence` | 26 to 30 November | The flag, and the cat in a plis |
+| `ramadan` | The whole month | A lantern, lit from 18:00 to 6:00 or on a dark page |
+| `eid-al-fitr` | Its eve and three days | The new moon round the profile picture, and a lantern |
+| `eid-al-adha` | Its eve and three days | Five stars by the picture, and two lanterns |
+
+- **When two meet**, a holiday's own day comes first, then the first in `HOLIDAYS`;
+  Ramadan gives way to all of them. When both Easters are on one Sunday (2028, 2031,
+  2034) both are shown (`easters`).
+- **The moving days** need no upkeep. Easter is worked out by each church's rule. The
+  Islamic days come from the browser's own calendar; from 10 days before one until 3
+  days after it, the open source [Aladhan](https://aladhan.com/islamic-calendar-api)
+  service is asked once a day whether the moon moved it. It is sent only that date. If
+  it does not answer, the browser's day stands.
+- **Nothing is asked of the visitor**: no location and no permission.
+- **One small idea for each**, in one place, and no decoration used twice. Symbols of a
+  religion stay neutral (no crosses, scripture or animals), with as much for one as for
+  another.
+
+**Christmas**, from **1 December to 5 January** (on 6 January it is off):
 
 - **Snow** falls, and settles on a few things only, where it builds up into drifts
   that move with them: the flat top of a wide box you can see (a card, a module, a
@@ -144,7 +175,8 @@ more entry in the script's `HOLIDAYS` list. There is one so far:
   element's shape).
 - **The cat** wears a Santa hat: [js/cat-companion.js](js/cat-companion.js) draws it
   while `<html data-holiday="christmas">`, and lifts its speech bubble over it. Snow
-  gathers on the cat until it hops, sneezes, changes its pose or is pressed.
+  gathers on the cat until it hops, sneezes, changes its pose or is pressed. (On
+  `independence` it wears a plis.)
 
 A page has the holidays where it loads the script:
 
@@ -154,11 +186,12 @@ A page has the holidays where it loads the script:
 
 Snow never settles on `data-no-snow` elements (or inside them), on what screen
 readers skip. With `prefers-reduced-motion` no snow falls and the
-lights hold still; the drifts stay. Websites that embed Stando or Syllabase have
+lights hold still; the drifts and the other holidays' figures stay. Websites that embed Stando or Syllabase have
 the holidays only where they ask for them, whether or not they have the cat:
 `data-stando-holiday` or `data-teaching-holiday` on the embed's script tag. To try
 one out of season, or turn them off on a page, use the console:
-`Holidays.start('christmas')`, `Holidays.stop()`, `Holidays.auto()`.
+`Holidays.start('christmas')`, `Holidays.stop()`, `Holidays.auto()`;
+`Holidays.on(new Date(2028, 3, 16))` names the holiday of a day.
 
 **When changing shared code:**
 

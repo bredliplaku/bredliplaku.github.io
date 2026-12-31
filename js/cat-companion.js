@@ -39,7 +39,8 @@
    about on a spring of its own, as the ears do. Snow gathers on it then, over a minute or so: on
    the hat, the back, the box, wherever its outline is flat enough (not on the tail). A quick move
    (a hop, a sneeze, a shake, another pose, a press) throws it off, and Holidays.scatter lets it
-   fall; breathing, blinking and looking about do not.
+   fall; breathing, blinking and looking about do not. On Albania's independence day it wears a
+   plis, the white felt cap (data-holiday="independence").
 
    CatMascot draws the cat alone: any element with data-cat-mascot (its value "pixel" for the
    pixel style) is filled when the page loads; CatMascot.mount(el, { style }) fills one later.
@@ -49,14 +50,15 @@ window.CatMascot = window.CatMascot || (() => {
     const W = 260, H = 190, TAU = Math.PI * 2;
     let count = 0;
 
-    // The Santa hat, while <html data-holiday="christmas"> (js/holidays.js); cats already drawn
-    // put it on (or take it off) when that changes.
-    const festive = () => document.documentElement.dataset.holiday === 'christmas';
-    let santa = festive();
+    // The Santa hat, while <html data-holiday="christmas"> (js/holidays.js), or the plis, the white
+    // felt cap, on Albania's independence day; cats already drawn put it on (or take it off) when
+    // that changes.
+    const festive = () => ({ christmas: 'santa', independence: 'plis' })[document.documentElement.dataset.holiday] || '';
+    let worn = festive(), santa = worn === 'santa';
     const redraws = new Set();
     new MutationObserver(() => {
-        if (festive() === santa) return;
-        santa = !santa;
+        if (festive() === worn) return;
+        worn = festive(); santa = worn === 'santa';
         redraws.forEach(fn => fn());
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-holiday'] });
 
@@ -705,6 +707,8 @@ window.CatMascot = window.CatMascot || (() => {
     const HAT_AT = 'translate(0 -30.5) rotate(7)';
     const BRIM = 'M-21 1.5 C-21.5 -4 -12 -6.5 0 -6.5 C12 -6.5 21.5 -4 21 1.5 C20.5 6 11 5.5 0 5.5 C-11 5.5 -20.5 6 -21 1.5 Z';
     const BRIM_FUR = 'M-16 -1.6 q1.5 -1.5 3 0 M-7 -3 q1.5 -1.5 3 0 M3 -3 q1.5 -1.5 3 0 M12 -1.8 q1.5 -1.5 3 0 M-11.5 2.6 q1.4 1.3 2.8 0 M-1 3 q1.4 1.3 2.8 0 M9 2.6 q1.4 1.3 2.8 0';
+    // The plis, in the same frame: a plain dome of felt.
+    const PLIS = 'M-19 2.5 C-21.5 -10 -13 -22 0 -22 C13 -22 21.5 -10 19 2.5 C12 6 -12 6 -19 2.5 Z';
     function hatCone(f) {
         const a = f * Math.PI / 180, B = [9, -38];
         const turn = (x, y, k = 1) => {
@@ -865,9 +869,10 @@ window.CatMascot = window.CatMascot || (() => {
           <path data-r="hat-cone" fill="${colour}" stroke="${colour}" stroke-width="${width}" stroke-linejoin="round"/>${only(`<path data-r="hat-cone" fill="${U('hat')}"/>`)}
           <g data-r="hat-pom"><circle r="5.4" fill="${colour}" stroke="${colour}" stroke-width="${width}"/>${only(`<circle r="5.4" fill="${U('fluff')}"/>${fur('M-3 -1.2 q1.2 -1.2 2.4 0 M0.4 1.8 q1.2 1.1 2.4 0', 0.9, '#c9ccd8')}`)}</g>
           ${part([BRIM], `<path d="${BRIM}" fill="${U('fluff')}"/>${fur(BRIM_FUR, 0.95, '#cdd0dc')}`)}</g>`;
+            const plis = `<g data-r="plis" display="none" transform="${HAT_AT}">${part([PLIS], `<path d="${PLIS}" fill="${U('fluff')}"/><path d="M-15 -1.5 Q0 2.5 15 -1.5 M8 -17.5 Q14.5 -11 15.5 -3" stroke="#c9ccd8" stroke-width="1.1" fill="none" stroke-linecap="round"/>`)}</g>`;
             const snow = where => only(`<path data-r="snow-${where}" fill="#f6f9fe" stroke="#a3bcdc" stroke-width="1.3" stroke-linejoin="round"/>`);
             return `<g>${tail('back')}${boxBack}<g data-r="jump"><g data-r="breathe">${sit}${loaf}${snow('body')}</g></g>${tail('front')}
-        <g clip-path="url(#${id}-above)"><g data-r="head">${ear('l')}${ear('r')}${head}${hat}${snow('head')}</g></g>${boxFront}${snow('box')}${tail('over')}${arm}</g>`;
+        <g clip-path="url(#${id}-above)"><g data-r="head">${ear('l')}${ear('r')}${head}${hat}${plis}${snow('head')}</g></g>${boxFront}${snow('box')}${tail('over')}${arm}</g>`;
         }
 
         return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -895,7 +900,7 @@ window.CatMascot = window.CatMascot || (() => {
                 pawL: all('paw-l'), sphL: all('sph-l'), sphR: all('sph-r'), rimPaws: all('rimpaws'),
                 arm: one('arm'), armLine: one('arm-line'), armFill: one('arm-fill'), armToes: one('arm-toes'),
                 zz: [...one('zz').children], mad: one('mad'), bf: one('bf'), forms: [...svg.querySelectorAll('[data-f]')],
-                hat: all('hat'), hatCone: all('hat-cone'), hatPom: all('hat-pom'),
+                hat: all('hat'), plis: all('plis'), hatCone: all('hat-cone'), hatPom: all('hat-pom'),
                 snow: { body: one('snow-body'), head: one('snow-head'), box: one('snow-box') },
                 eye: { l: { clip: one('eyeclip-l'), lid: one('lid-l'), low: one('low-l') }, r: { clip: one('eyeclip-r'), lid: one('lid-r'), low: one('low-r') } },
             };
@@ -1048,6 +1053,7 @@ window.CatMascot = window.CatMascot || (() => {
         hat(p) {
             const { el } = this;
             this.set(el.hat, 'display', santa ? 'inline' : 'none');
+            this.set(el.plis, 'display', worn === 'plis' ? 'inline' : 'none');
             if (!santa) return;
             const { d, tip } = hatCone(p.hat || 0);
             this.set(el.hatCone, 'd', d);
@@ -1258,6 +1264,18 @@ window.CatMascot = window.CatMascot || (() => {
         'KsWWWWWWWWsK.......',
         '.KKKKKKKKKK........',
     ];
+    // The plis, in the same place.
+    const PLIS_PX = [
+        '', '', '',
+        '...KKKKKK...',
+        '..KWWWWWWK..',
+        '.KWWWWWWWsK.',
+        '.KWWWWWWWsK.',
+        'KWWWWWWWWssK',
+        'KWWWWWWWWssK',
+        'KsWWWWWWsssK',
+        '.KKKKKKKKKK.',
+    ];
     const BF_PX = [['YY.YY', 'YYkYY', '.yky.'], ['.Y.Y.', '.YkY.', '.yky.']];
     const BF_PAL = { Y: '#ffd166', y: '#ffad5c', k: '#3b2f2f' };
 
@@ -1467,11 +1485,11 @@ window.CatMascot = window.CatMascot || (() => {
                 if (p.lick > 0.3) { at(15, 19, 'T'); at(16, 19, 'T'); at(17, 18, 'T'); }
             }
             if (p.blush > 0.5) { at(17, 9, 'rrr'); at(18, 23, 'rrr'); } else { at(17, 10, 'rr'); at(18, 24, 'rr'); }
-            if (santa) this.hat(g, dy, dx);
+            if (worn) this.hat(g, dy, dx);
         }
         // The Santa hat, on the head; above the grid, it goes in the rows over it.
         hat(g, dy, dx) {
-            HAT_PX.forEach((s, i) => [...s].forEach((ch, c) => {
+            (santa ? HAT_PX : PLIS_PX).forEach((s, i) => [...s].forEach((ch, c) => {
                 const r = i - 4 + dy, cc = 12 + c + dx;
                 if (ch === '.' || cc < 0 || cc >= COLS || r >= ROWS || r < -TOP) return;
                 if (r >= 0) g[r][cc] = ch; else this.over[r + TOP][cc] = ch;

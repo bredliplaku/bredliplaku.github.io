@@ -4,7 +4,16 @@
    so a change here, or a new holiday, reaches all of them without touching their pages.
 
    While one is on, <html data-holiday="…"> names it (js/cat-companion.js dresses the cat for
-   it). The days are the visitor's own; a page left open across midnight changes then.
+   it). The days are the visitor's own, by the date on their device: where they are is never asked.
+   A page left open across midnight changes then. The holidays, their days and the days around them
+   that they are on are in HOLIDAYS; what each looks like is in LOOKS. Easter is worked out by each
+   church's rule. The Islamic days come from the browser's own calendar, and close to one of them
+   api.aladhan.com is asked, once a day, whether the moon moved it (ask); it is sent that date only.
+
+   Christmas is the only one with snow (New Year has it too, with small fireworks). Each of the
+   others has one small idea of its own, in one place, and no two the same: a flag, eggs that hide,
+   a lantern, wheat that grows. Symbols of a religion are neutral: no crosses, scripture or
+   animals, and as much for one as for another. When both Easters are on one Sunday, both are shown.
 
    Christmas, from 1 December to 5 January (on 6 January it is off):
    • Snow falls, not much of it: near flakes, which land, and far ones (smaller and fainter)
@@ -40,7 +49,7 @@
 
    It is all drawn over the page, on canvases which clicks go through; the page itself is
    drawn just as it was (its text too). What falls, and the pointer's heap, are on one that covers
-   the window. What lies on the page (drifts, lights, snowmen) is not on that one: a page scrolls
+   the window. What lies on the page (drifts, lights, snowmen, and what the other holidays stand there) is not on that one: a page scrolls
    without waiting for scripts, so there it would lag behind. Each of those has a small canvas of
    its own, placed on the page (put), which the browser itself scrolls along; one on a bar that
    stays in place stays with the window (ride). A drift is soft puffs of snow, white on top and
@@ -54,14 +63,15 @@
    Snow never settles on or inside an element marked
    data-no-snow, on what screen readers skip (aria-hidden, aria-busy: the loading skeletons)
    or on the cat companion. prefers-reduced-motion: no snow falls and nothing is knocked off;
-   the drifts and the lights stay still. Printed pages have none of it.
+   the drifts, the lights and the rest stay still. Printed pages have none of it.
 
    Websites that embed Stando or Syllabase have holidays only if they ask: data-stando-holiday
    or data-teaching-holiday on the embed script tag (the cat is a toggle of its own).
 
    In the console: Holidays.start() (or Holidays.start('christmas')) tries one out of its days,
    Holidays.stop() takes it away, Holidays.auto() goes back to the calendar; Holidays.current
-   names the one that is on and Holidays.state counts what it has. Loaded twice, the second
+   names the one that is on, Holidays.list all of them, Holidays.on(date) the one of that day,
+   and Holidays.state counts what it has. Loaded twice, the second
    copy does nothing.
 
    For what is not an element: Holidays.places is a Set of functions (x, y, was, area, near), asked
@@ -73,30 +83,335 @@ window.Holidays = window.Holidays || (() => {
     'use strict';
     const html = document.documentElement;
 
-    // The holidays, by the visitor's own date: the first whose day it is comes on. A new one is
-    // an entry here (its name, its days, what it does) and a function like christmas() below.
+    // ── The calendar ──
+    // Days are counted from 1970 (dayOf), by the date on the visitor's device: where they are is
+    // not asked, nor any permission. A holiday's when(n) gives its days about day n: [[first, last], ...]. It is on from
+    // `before` days before them to `after` days after. On a day that is one holiday's own, that one is
+    // on; otherwise the first in this list whose time it is. (quiet: a long one, which gives way to any other.)
+    const DAY = 864e5, dayOf = (y, m, d) => Date.UTC(y, m - 1, d) / DAY, yearOf = n => new Date(n * DAY).getUTCFullYear();
+    const each = f => n => [-1, 0, 1].map(k => f(yearOf(n) + k));
+    const fixed = (m, d, long = 1) => each(y => [dayOf(y, m, d), dayOf(y, m, d) + long - 1]);
+    // Easter Sunday, by the rule of each church: exact for every year.
+    const easter = each(y => {
+        const a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - (b >> 2) - Math.floor((8 * b + 13) / 25) + 15) % 30;
+        const l = (32 + 2 * (b % 4) + 2 * (c >> 2) - h - c % 4) % 7, n = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+        const day = dayOf(y, Math.floor(n / 31), n % 31 + 1);
+        return [day, day];
+    });
+    const orthodox = each(y => {
+        const d = (19 * (y % 19) + 15) % 30, n = d + (2 * (y % 4) + 4 * (y % 7) - d + 34) % 7 + 114;
+        const day = dayOf(y, Math.floor(n / 31), n % 31 + 1) + Math.floor(y / 100) - Math.floor(y / 400) - 2;
+        return [day, day];
+    });
+    const easters = n => { const those = orthodox(n).map(String); return easter(n).filter(v => those.includes(String(v))); };
+    // The Islamic calendar is the browser's own (Umm al-Qura). A month can begin a day sooner or
+    // later when the moon is seen, so close to one of these days the open source Aladhan service is
+    // asked for it, once a day (ask); `moved` keeps what it said. Without an answer, the browser's day stands.
+    let hijri = null;
+    try { const f = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' }); if (f.resolvedOptions().calendar === 'islamic-umalqura') hijri = f; } catch { /* none of them, then */ }
+    const months = new Map(), KEEP = 'holidays-moon';
+    let moved = {}, asked = {};
+    try { ({ moved = {}, asked = {} } = JSON.parse(localStorage.getItem(KEEP)) || {}); } catch { /* not kept */ }
+    // The days within 45 of day n on which day d of month m begins: { day (by the browser), key }.
+    function lunar(m, d, n) {
+        const found = [];
+        if (hijri) for (let k = n - 45; k <= n + 45; k++) {
+            if (!months.has(k)) { const p = {}; for (const { type, value } of hijri.formatToParts(k * DAY)) p[type] = parseInt(value, 10); months.set(k, p); }
+            const p = months.get(k);
+            if (p.month === m && p.day === d) found.push({ day: k, key: [d, m, p.year].map(v => String(v).padStart(2, '0')).join('-') });
+        }
+        return found;
+    }
+    const trusted = q => Math.abs(moved[q.key] - q.day) <= 2 ? moved[q.key] : q.day; // more than two days off is a mistake
+    const moon = (m, d) => n => lunar(m, d, n).map(trusted).map(day => [day, day]);
+    const ramadan = n => { const ends = lunar(10, 1, n).map(trusted); return lunar(9, 1, n).map(trusted).map(a => [a, (ends.find(b => b > a) ?? a + 30) - 1]); };
+    async function ask(n) {
+        for (const q of [[9, 1], [10, 1], [12, 10]].flatMap(([m, d]) => lunar(m, d, n))) {
+            if (q.day - n > 10 || n - q.day > 3 || asked[q.key] === n) continue;
+            asked[q.key] = n;
+            try {
+                const got = await fetch(`https://api.aladhan.com/v1/hToG/${q.key}?calendarMethod=HJCoSA`, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout?.(8000) });
+                const [d, m, y] = (await got.json()).data.gregorian.date.split('-').map(Number), day = dayOf(y, m, d);
+                if (Math.abs(day - q.day) <= 2) moved[q.key] = day;
+            } catch { continue; } // tomorrow, or on the next page
+            try { localStorage.setItem(KEEP, JSON.stringify({ moved, asked })); } catch { /* not kept */ }
+            check();
+        }
+    }
+
+    // The holidays. A new one is an entry here and its look in LOOKS. as: the name <html data-holiday> gets, if another.
     const HOLIDAYS = [
-        // From 1 December to 5 January.
-        { name: 'christmas', when: d => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() < 6), make: () => christmas() },
+        { name: 'new-year', as: 'christmas', when: fixed(1, 1, 2), before: 1 },
+        { name: 'christmas', when: fixed(12, 25), before: 24, after: 11 },         // 1 December to 5 January
+        { name: 'easters', as: 'easter', when: easters, before: 2, after: 1 },      // both on one Sunday (2028, 2031, 2034)
+        { name: 'easter', when: easter, before: 2, after: 1 },                      // Good Friday to Easter Monday
+        { name: 'orthodox-easter', when: orthodox, before: 2, after: 1 },
+        { name: 'eid-al-fitr', when: moon(10, 1), before: 1, after: 2 },            // Fitër Bajrami: its eve and three days
+        { name: 'eid-al-adha', when: moon(12, 10), before: 1, after: 2 },           // Kurban Bajrami
+        { name: 'kosovo-independence', when: fixed(2, 17), before: 1, after: 1 },
+        { name: 'teachers-day', when: fixed(3, 7) },
+        { name: 'womens-day', when: fixed(3, 8) },
+        { name: 'summer-day', when: fixed(3, 14), before: 2, after: 1 },            // Dita e Verës
+        { name: 'nevruz', when: fixed(3, 22), before: 2, after: 1 },
+        { name: 'childrens-day', when: fixed(6, 1) },
+        { name: 'alphabet', when: fixed(11, 22), before: 2, after: 1 },
+        { name: 'independence', when: fixed(11, 28, 2), before: 2, after: 1 },      // Independence and Liberation Days
+        { name: 'ramadan', when: ramadan, quiet: true },
     ];
+    // The one that is on on day n, or null.
+    function holidayOn(n) {
+        const within = (h, a, b) => h.when(n).some(([from, to]) => n >= from - a && n <= to + b);
+        return HOLIDAYS.find(h => !h.quiet && within(h, 0, 0)) || HOLIDAYS.find(h => within(h, h.before || 0, h.after || 0)) || null;
+    }
+    const today = (d = new Date()) => dayOf(d.getFullYear(), d.getMonth() + 1, d.getDate());
 
     const places = new Set(); // functions of other scripts that take flakes: see the top
     let forced = null;   // null: by the calendar; false: none; or a holiday's name
     let active = null;   // { name, run }
     function check() {
-        const today = new Date();
-        const want = forced === false ? null : HOLIDAYS.find(h => (forced ? h.name === forced : h.when(today))) || null;
-        if ((active && active.name) === (want && want.name)) return;
+        const want = forced === false ? null : forced ? HOLIDAYS.find(h => h.name === forced) : holidayOn(today());
+        if ((active && active.name) === (want ? want.name : null)) return;
         if (active) { active.run.stop(); delete html.dataset.holiday; active = null; }
         if (!want) return;
-        active = { name: want.name, run: want.make() };
-        html.dataset.holiday = want.name;
+        active = { name: want.name, run: season(LOOKS[want.name]) };
+        html.dataset.holiday = want.as || want.name;
         active.run.start();
     }
 
-    // ── Christmas ──
-    function christmas() {
-        const TAU = Math.PI * 2;
+    // ── What the other holidays look like ──
+    // Each has one idea of its own, in one place on the page, and no more (no rows of things): most
+    // are a small figure (stand) where the snowman would be. What there is, besides:
+    //   stand: { w, h, live, sprite, paint(g, q) }: paint draws it with its foot at (0, 0), in a space w by h;
+    //     live: again on every frame. q: age (s since it came), t, dark, still, turn (of something the pointer's wind drives),
+    //     round (the page has a round picture that is decorated), lit (it is evening, or the page is dark), sprite.
+    //   ring(g, x, y, r, q): on a round picture marked data-holiday-decor.
+    //   fall: a few things that drift past; peek: eggs that hide behind the page; plane: one that flies by.
+    const TAU = Math.PI * 2;
+    const fill = (g, d, c) => { g.fillStyle = c; g.fill(new Path2D(d)); };
+    const line = (g, d, c, w = 1) => { g.lineWidth = w; g.strokeStyle = c; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(d)); };
+    const dot = (g, x, y, r, c) => { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = c; g.fill(); };
+    const at = (g, x, y, turn, k, draw) => { g.save(); g.translate(x, y); g.rotate(turn); g.scale(k, k); draw(g); g.restore(); };
+    const blend = (g, y0, y1, ...c) => { const l = g.createLinearGradient(0, y0, 0, y1); c.forEach((v, i) => l.addColorStop(i / (c.length - 1), v)); return l; };
+    const shine = (g, x, y, r, c, a = 0.5) => { const l = g.createRadialGradient(x, y, 0, x, y, r); l.addColorStop(0, `rgba(${c}, ${a})`); l.addColorStop(1, `rgba(${c}, 0)`); g.fillStyle = l; g.fillRect(x - r, y - r, 2 * r, 2 * r); };
+    const EDGE = 'rgba(70, 96, 140, 0.45)'; // round what is white, to be seen on a white page
+    const GREEN = '#4d9a4a', LEAF = '#6db35f';
+
+    const petal = (a, b) => g => { fill(g, 'M0 6C-6 2-5-5-1.2-5.5L0-4 1.2-5.5C5-5 6 2 0 6Z', blend(g, -6, 6, a, b)); };
+    const leaf = c => g => { fill(g, 'M0 7C-4.5 3-4-3 0-7 4-3 4.5 3 0 7Z', c); line(g, 'M0 6V-4', 'rgba(255, 255, 255, 0.45)', 0.7); };
+    // A flower seen from above: n petals of colour c, its middle mid.
+    const bloom = (g, x, y, r, n, c, mid, edge = EDGE) => {
+        for (let k = 0; k < n; k++) at(g, x, y, k / n * TAU, 1, () => {
+            g.beginPath(); g.ellipse(0, -r * 0.62, r * (n > 6 ? 0.24 : 0.4), r * 0.42, 0, 0, TAU);
+            g.fillStyle = c; g.fill(); g.lineWidth = 0.5; g.strokeStyle = edge; g.stroke();
+        });
+        dot(g, x, y, r * 0.3, mid);
+    };
+    // One on a short stem, h tall.
+    const flower = (h, r, n, c, mid, edge) => g => {
+        line(g, `M0 0Q1-${h / 2} 0-${h - r}`, GREEN, 1.3);
+        at(g, 0.4, -h * 0.35, 0.9, 0.5, leaf(LEAF));
+        bloom(g, 0, -(h - r), r, n, c, mid, edge);
+    };
+    const EGG = 'M0-13C3.6-13 5.2-8.2 5.2-5 5.2-1.6 2.9 0 0 0-2.9 0-5.2-1.6-5.2-5-5.2-8.2-3.6-13 0-13Z';
+    // An egg: its colour, and what is painted on it in c (stripes, dots, a zigzag or nothing).
+    const egg = (a, b, how, c) => g => {
+        fill(g, EGG, blend(g, -13, 0, a, b));
+        g.save(); g.clip(new Path2D(EGG));
+        if (how === 'dots') for (const [x, y] of [[-2.6, -8.6], [1.2, -9.8], [3.4, -6.2], [-0.4, -6], [-3.8, -4.2], [1.6, -2.6]]) dot(g, x, y, 0.95, c);
+        if (how === 'bands') line(g, 'M-6-8.4H6M-6-3.4H6', c, 1.5);
+        if (how === 'waves') line(g, 'M-6-6L-4-8-2-6 0-8 2-6 4-8 6-6', c, 1.3);
+        g.restore();
+        g.beginPath(); g.ellipse(-1.9, -8.6, 0.9, 2, 0.35, 0, TAU); g.fillStyle = 'rgba(255, 255, 255, 0.6)'; g.fill();
+    };
+    const EGGS = [egg('#ff9ebb', '#e2598a', 'dots', '#fff'), egg('#7fc8f8', '#2f87d0', 'waves', '#fff'), egg('#ffd75e', '#f0a81f', 'bands', '#e4572e'), egg('#b79cf0', '#7a55cf', 'dots', '#ffe08a'), egg('#8fdb8a', '#3fa34d', 'waves', '#fff')];
+    const grass = (g, w, h = 8) => { for (let x = -w; x <= w; x += 1.6) { const v = Math.sin(x * 12.9) * 0.5 + 0.5; line(g, `M${x} 0Q${x + (v - 0.5) * 2}-${h * 0.5} ${x + (v - 0.5) * 5}-${h * (0.5 + 0.5 * v)}`, v > 0.5 ? GREEN : LEAF, 1.2); } };
+    const plane = g => { fill(g, 'M13-6L-12-1.6-4.6 1.6Z', '#fbfdff'); fill(g, 'M13-6L-4.6 1.6-3.6 7.4-0.4 3.4Z', '#b9c9e2'); fill(g, 'M13-6L-0.4 3.4 6 6.4Z', '#e9f0fa'); line(g, 'M13-6L-12-1.6-4.6 1.6-3.6 7.4-0.4 3.4 6 6.4Z M13-6L-4.6 1.6M13-6L-0.4 3.4', EDGE, 0.7); };
+    const balloon = (c, deep) => g => {
+        line(g, 'M0 5.4Q-2.4 9 0 11.6T0.4 16', 'rgba(110, 120, 140, 0.7)', 0.7);
+        const l = g.createRadialGradient(-2.4, -5.6, 0.5, 0, -2, 9); l.addColorStop(0, '#fff'); l.addColorStop(0.28, c); l.addColorStop(1, deep);
+        g.beginPath(); g.ellipse(0, -2.4, 6, 7.4, 0, 0, TAU); g.fillStyle = l; g.fill(); fill(g, 'M0 4.4L-1.5 6.2H1.5Z', deep);
+    };
+    const BALLOONS = [balloon('#ff7a7a', '#d93636'), balloon('#6fb6ff', '#2f7fd6'), balloon('#ffd257', '#eda313'), balloon('#7ed78a', '#37a24b'), balloon('#c79bf2', '#8d57cf')];
+    // The two-headed eagle, 20 tall round (0, 0), as simple as it can be and still be it.
+    const HALF = [[0, -4], [1, -7], [2.2, -9.2], [4.2, -9.7], [6.6, -8.1], [4.5, -7.6], [3.8, -6], [4.7, -5], [7, -7.4], [10, -8.6], [9.4, -6.3], [10.8, -5.4], [9.3, -4], [10.4, -2.7], [8.7, -1.8], [9.3, -0.2], [7.4, 0], [7.6, 1.6], [5.7, 1.4], [4, 2.7], [6.6, 4.3], [8.2, 3.9], [7.5, 5.2], [8.6, 6.3], [6.7, 6.2], [5.8, 7.3], [5, 5.7], [2.9, 4.8], [3.4, 7], [4.4, 9], [2.3, 8.6], [1.6, 10.2], [0, 9]];
+    const EAGLE = 'M' + [...HALF, ...HALF.slice(1, -1).reverse().map(([x, y]) => [-x, y])].join('L') + 'Z';
+    const scrap = c => (g, dark) => { fill(g, 'M-3.4-2.2L3-2.8 3.4 2.2-3 2.8Z', c); if (dark) line(g, 'M-3.4-2.2L3-2.8 3.4 2.2-3 2.8Z', 'rgba(255, 255, 255, 0.35)', 0.5); };
+    const apple = g => { fill(g, 'M0-8.6C2.4-10.6 6.4-9 6-4.8 5.6-1.6 3.2 0.4 0-0.4-3.2 0.4-5.6-1.6-6-4.8-6.4-9-2.4-10.6 0-8.6Z', blend(g, -10, 0, '#ef5350', '#b71c1c')); line(g, 'M0-8.4Q0-10.6 1.4-12', '#6b4a2b', 1.1); at(g, 3.4, -11.4, 1.1, 0.4, leaf(LEAF)); dot(g, -2.8, -6.4, 1.1, 'rgba(255, 255, 255, 0.55)'); };
+    const books = g => {
+        for (const [x, y, w, h, c] of [[-13, 0, 26, 5.6, '#2f6fb5'], [-11, -5.6, 23, 5, '#e0a02c'], [-12.4, -10.6, 22, 5, '#3f8f5b']]) {
+            g.fillStyle = c; g.beginPath(); g.rect(x, y - h, w, h); g.fill();
+            g.fillStyle = '#f5f1e6'; g.fillRect(x + w - 3.4, y - h + 1, 3.4, h - 2); g.fillStyle = 'rgba(255, 255, 255, 0.4)'; g.fillRect(x + 3, y - h, 1.4, h);
+        }
+        at(g, -2, -15.4, 0, 1, apple);
+    };
+    // Spring flowers tied with the red and white thread of Dita e Verës.
+    const posy = g => {
+        grass(g, 8, 9);
+        for (const [x, h, a, r, n, c, mid] of [[-4, 21, -0.3, 5.4, 9, '#ffffff', '#f5b921'], [4.4, 22, 0.28, 5.2, 5, '#ffc2d4', '#d9486e'], [0, 29, -0.02, 6, 6, '#ffd84d', '#f08c1a']]) at(g, x * 0.5, 0, a, 1, flower(h, r, n, c, mid));
+        line(g, 'M-3.4-9.4Q0-8 3.4-9.4', '#fff', 2.2); line(g, 'M-3.4-9.4Q0-8 3.4-9.4', '#d3222e', 1.1); line(g, 'M0-8.6Q-3-5-5.4-4.6', '#d3222e', 1.1); line(g, 'M0-8.6Q3-5 5-3.6', '#f3dfe1', 1.1); dot(g, -5.6, -4.4, 1.5, '#d3222e'); dot(g, 5.2, -3.4, 1.5, '#fff');
+    };
+    const grow = (age, from, long) => { const k = Math.min(1, Math.max(0, (age - from) / long)); return 1 - (1 - k) ** 3; };
+    const star = (r, c, n = 5, deep = 0.45) => g => {
+        let d = '';
+        for (let k = 0; k < 2 * n; k++) { const a = k / (2 * n) * TAU - TAU / 4, v = k % 2 ? r * deep : r; d += `${k ? 'L' : 'M'}${(v * Math.cos(a)).toFixed(2)} ${(v * Math.sin(a)).toFixed(2)}`; }
+        fill(g, d + 'Z', c); line(g, d + 'Z', c, 0.8);
+    };
+    const RED_EGG = egg('#ef4b4b', '#b01616', '', '');
+    // A flag on its pole, waving. draw: what is on it, round its middle; it is 27 by 19.
+    const flag = (c, draw) => ({
+        w: 46, h: 48, live: true,
+        sprite: g => { g.fillStyle = c; g.fillRect(0, 0, 27, 19); at(g, 13.5, 9.5, 0, 1, draw); },
+        paint(g, { t, sprite }) {
+            line(g, 'M-13 0V-42', '#8d6a3f', 1.7); dot(g, -13, -42.6, 1.6, '#e2b33c');
+            const k = sprite.width / 40;
+            for (let x = 0; x < 27; x++) {
+                const y = -41 + Math.sin(x * 0.27 - t * 2.6) * 1.9 * Math.min(1, x / 9), slope = Math.cos(x * 0.27 - t * 2.6) * Math.min(1, x / 9);
+                g.drawImage(sprite, x * k, 0, k, 19 * k, x - 12.2, y, 1.15, 19);
+                g.fillStyle = slope > 0 ? `rgba(0, 0, 0, ${0.16 * slope})` : `rgba(255, 255, 255, ${-0.12 * slope})`; g.fillRect(x - 12.2, y, 1, 19);
+            }
+        },
+    });
+    const ALBANIA = flag('#e0121c', g => at(g, 0, 0, 0, 0.82, () => fill(g, EAGLE, '#141414')));
+    // Kosovo's: its map in gold under six white stars.
+    const MAP = 'M' + [[20.76, 42.05], [20.72, 41.85], [20.59, 41.86], [20.52, 42.22], [20.28, 42.32], [20.07, 42.59], [20.26, 42.81], [20.5, 42.88], [20.64, 43.22], [20.81, 43.27], [20.96, 43.13], [21.14, 43.07], [21.27, 42.91], [21.44, 42.86], [21.63, 42.68], [21.78, 42.68], [21.66, 42.44], [21.54, 42.32], [21.58, 42.25], [21.35, 42.21]]
+        .map(([x, y]) => `${((x - 20.92) * 5.6).toFixed(1)} ${((42.56 - y) * 7.6 + 2.2).toFixed(1)}`).join('L') + 'Z';
+    const KOSOVO = flag('#244aa5', g => { fill(g, MAP, '#d9ae4e'); for (let k = 0; k < 6; k++) { const a = (k - 2.5) * 0.24; at(g, 13 * Math.sin(a), 6.4 - 13 * Math.cos(a), 0, 1, star(0.95, '#fff')); } });
+    // A lantern of metal (a, darker b); its light breathes, on: 0 (out) to 1.
+    const lantern = (g, a, b, on) => {
+        if (on > 0) shine(g, 0, -9, 15, '255, 196, 92', 0.5 * on);
+        fill(g, 'M-3.2-2.4L-5.4-9-3.4-13.8H3.4L5.4-9 3.2-2.4Z', on > 0 ? blend(g, -14, -2, '#fff6d8', '#ffd069') : blend(g, -14, -2, '#eef0ec', '#cfd3cf'));
+        line(g, 'M-3.2-2.4L-5.4-9-3.4-13.8M3.2-2.4L5.4-9 3.4-13.8M0-2.4V-13.8M-5.4-9H5.4', a, 1);
+        fill(g, 'M-4.4 0H4.4L3.2-2.8H-3.2Z', b); fill(g, 'M-4.4-13.4H4.4C3.4-16.4 1.4-17.4 0-18.4-1.4-17.4-3.4-16.4-4.4-13.4Z', blend(g, -18, -13, a, b));
+        g.beginPath(); g.arc(0, -19.6, 1.3, 0, TAU); g.lineWidth = 0.9; g.strokeStyle = b; g.stroke();
+    };
+    const breath = (t, k = 0) => 0.8 + 0.13 * Math.sin(t * 1.3 + k) + 0.07 * Math.sin(t * 3.1 + 2 * k);
+    // The new moon round a picture: the light on one side of it, and a star.
+    const newMoon = (g, x, y, r, { t }) => {
+        const R = r + 5, X = x - 6.5, Y = y + 4;
+        g.save(); g.beginPath(); g.rect(0, 0, 2 * x, 2 * y); g.arc(x, y, r + 1.5, 0, TAU, true); g.clip('evenodd');
+        const l = g.createRadialGradient(x - 11.5, y + 7, r - 6, x - 11.5, y + 7, r + 14);
+        for (const [k, a] of [[0, 0.5], [0.35, 0.32], [0.65, 0.12], [1, 0]]) l.addColorStop(k, `rgba(240, 190, 80, ${a})`);
+        g.fillStyle = l; g.fillRect(0, 0, 2 * x, 2 * y);
+        g.beginPath(); g.arc(X, Y, R, 0, TAU); g.fillStyle = blend(g, y - r, y + r, '#f6cf6b', '#d39420'); g.fill();
+        g.restore();
+        g.globalAlpha = 0.75 + 0.25 * Math.sin(t * 1.1); at(g, x + (r + 11) * 0.74, y - (r + 11) * 0.67, 0.2, 1, star(5, '#e9b23a')); g.globalAlpha = 1;
+    };
+    // Five small stars along the upper left of a picture, each glimmering in its own time.
+    const fiveStars = (g, x, y, r, { t }) => { for (let k = 0; k < 5; k++) { const a = -2.75 + k * 0.33; g.globalAlpha = 0.72 + 0.28 * Math.sin(t * 0.9 + k * 1.9); at(g, x + (r + 12) * Math.cos(a), y + (r + 12) * Math.sin(a), k, 1, star([3, 4.2, 5.6, 4.2, 3][k], k % 2 ? '#3f9f8c' : '#d3aa45')); } g.globalAlpha = 1; };
+    const crescent = (r, a, b) => g => { const x = r * 0.64, y = r * 0.77; fill(g, `M${x}-${y}A${r} ${r} 0 1 0 ${x} ${y}A${r * 0.8} ${r * 0.8} 0 1 1 ${x}-${y}Z`, blend(g, -r, r, a, b)); };
+    // A tulip, k of the way grown (0 to 1): the stem first, then the flower opens.
+    const tulip = (g, h, lean, k, c, deep) => {
+        const y = -h * k, x = lean * k * k, open = Math.max(0, (k - 0.55) / 0.45);
+        line(g, `M0 0Q0 ${y * 0.5} ${x} ${y}`, GREEN, 1.5);
+        if (k > 0.25) { const q = Math.min(1, (k - 0.25) * 2); at(g, -1.6, y * 0.22, -0.5, 0.85 * q, leaf(LEAF)); at(g, 1.8, y * 0.3, 0.55, 0.75 * q, leaf(GREEN)); }
+        if (open > 0) at(g, x, y, lean * 0.03, 0.35 + 0.75 * open, () => {
+            const w = 2.6 + 2 * open;
+            fill(g, `M-${w}-9C-5.2-3-3 0 0 0 3 0 5.2-3 ${w}-9L2-6.6 0-10-2-6.6Z`, blend(g, -9, 0, c, deep)); line(g, 'M-1.6-6Q-1.8-3 0-0.8 1.8-3 1.6-6', 'rgba(255, 255, 255, 0.35)', 0.7);
+        });
+    };
+    // The words that Alphabet Day writes, in the letters of the Albanian alphabet: Gj and Sh are one.
+    const WORDS = [['Gj', 'u', 'h', 'ë'], ['Sh', 'q', 'i', 'p'], ['A', 'b', 'e', 't', 'a', 'r', 'e'], ['F', 'j', 'a', 'l', 'ë'], ['Ç', 'e', 'l', 'ë', 's']];
+
+    // fall. area: px² of window for each, at most `most` in all. size: how large (1: as drawn). down: px/s (below 0
+    // it rises). sway: px/s from side to side. spin: turns, rad/s; flip: it turns over as it falls. wind: how much of it it feels.
+    const SOFT = { size: [0.65, 1], down: [18, 32], sway: [8, 22], spin: 0.9, flip: true, wind: 1 };
+    const LOOKS = {
+        christmas: { snow: true },
+        'new-year': { snow: true, fireworks: true },
+        // Three painted eggs look out from behind the page, and duck when the pointer comes close.
+        easter: { peek: EGGS },
+        // Two red eggs, knocked together as is done at the table: now and then one cracks.
+        'orthodox-easter': {
+            stand: { w: 64, h: 26, live: true, paint(g, { age, still }) {
+                const u = still ? 0 : age % 9, go = u < 1.1 ? 0 : u < 1.5 ? ((u - 1.1) / 0.4) ** 2 : u < 2.3 ? 1 - grow(u, 1.5, 0.8) : 0, hit = u > 1.5 && u < 7.6;
+                const rock = u > 1.5 && u < 3.4 ? Math.sin((u - 1.5) * 9) * 0.16 * (1 - (u - 1.5) / 1.9) : 0, side = Math.floor(age / 9) % 2 ? 1 : -1;
+                for (const k of [-1, 1]) at(g, k * (12.5 - 6.2 * go), 0, k * (0.1 - 0.3 * go) + rock * k, 1.3, () => {
+                    RED_EGG(g);
+                    if (hit && k === side) { g.globalAlpha = Math.min(1, (7.6 - u) * 1.5); line(g, `M${-k * 4.6}-7.2L${-k * 2.4}-8.2 ${-k * 2.8}-6 ${-k * 0.4}-6.6 ${-k * 0.9}-4.4`, '#ffe9e0', 0.8); g.globalAlpha = 1; }
+                });
+            } },
+        },
+        // The new moon round the picture, and a lantern. (Without a picture, the moon stands by the lantern.)
+        'eid-al-fitr': {
+            ring: newMoon,
+            stand: { w: 56, h: 40, live: true, paint(g, { t, round }) {
+                if (!round) { at(g, -8, -20, -0.25, 1, crescent(11.5, '#f7d06a', '#d79a24')); at(g, -1, -22, 0.1, 1, star(3.6, '#e9b23a')); }
+                at(g, round ? 0 : 11, 0, 0, round ? 1.45 : 1.1, () => lantern(g, '#c79a35', '#8a6420', breath(t)));
+            } },
+        },
+        // Two lanterns side by side, and an arc of five stars.
+        'eid-al-adha': {
+            ring: fiveStars,
+            stand: { w: 60, h: 40, live: true, paint(g, { t }) { at(g, -8, 0, 0, 1.45, () => lantern(g, '#2f9a86', '#17594d', breath(t))); at(g, 10, 0, 0, 1.05, () => lantern(g, '#c79a35', '#8a6420', breath(t, 2))); } },
+        },
+        // One lantern, out by day and lit in the evening.
+        ramadan: { stand: { w: 52, h: 44, live: true, paint(g, { t, lit }) { at(g, 0, 0, 0, 1.6, () => lantern(g, '#c79a35', '#8a6420', lit ? breath(t) : 0)); } } },
+        'kosovo-independence': {
+            fall: { ...SOFT, area: 80000, most: 14, down: [22, 38], size: [0.7, 1.1], spin: 1.4, draw: [scrap('#2f5fc4'), scrap('#d9ae4e'), scrap('#f3f6fc')] },
+            stand: KOSOVO,
+        },
+        independence: { stand: ALBANIA },
+        // Now and then a paper plane goes by, and loops; and books with an apple on them.
+        'teachers-day': { plane, stand: { w: 44, h: 40, paint: books } },
+        // Tulips that come up and open, one after another.
+        'womens-day': {
+            stand: { w: 60, h: 46, live: true, paint(g, { age, t, still }) {
+                const a = still ? 99 : age, sway = still ? 0 : Math.sin(t * 0.9);
+                [[-11, 19, -5, 1.6, '#ff8fb1', '#dd4f7f'], [11, 21, 5, 2.4, '#ffd166', '#ee9f2d'], [-4, 27, -2, 0.4, '#ff6b6b', '#c92a3a'], [5, 30, 2, 3.2, '#d59bf0', '#9a55c4']]
+                    .forEach(([x, h, lean, from, c, deep], i) => at(g, x, 0, 0, 1, () => tulip(g, h, lean + sway * (0.6 + 0.2 * i), grow(a, from, 5), c, deep)));
+            } },
+        },
+        'summer-day': {
+            fall: { ...SOFT, area: 95000, most: 11, draw: [petal('#ffffff', '#f9cfdc'), petal('#ffd9e4', '#f49ab6'), petal('#ffe9f0', '#f7b7cb')] },
+            stand: { w: 48, h: 48, paint: g => at(g, 0, 0, 0, 1.2, posy) },
+        },
+        // Young wheat in a bowl, which grows while the page is open.
+        nevruz: {
+            stand: { w: 48, h: 46, live: true, paint(g, { age, t, still }) {
+                const k = still ? 1 : 0.22 + 0.78 * grow(age, 0.5, 22), sway = still ? 0 : Math.sin(t * 0.8) * 0.8 * k;
+                for (let i = 0; i < 26; i++) {
+                    const v = (i * 0.618) % 1, c = (i * 0.381 + 0.2) % 1, x = -8.6 + ((i * 11) % 26) * 0.69, lean = x * 0.6 * k + sway * (0.5 + 0.7 * v), h = (12 + 11 * v) * k;
+                    line(g, `M${x}-8Q${x + lean * 0.15}-${8 + h * 0.6} ${x + lean}-${8 + h}`, ['#3f8f3c', '#5fae4b', '#8ccb6a'][Math.floor(c * 3)], 1.1);
+                }
+                const band = Math.max(0, (k - 0.6) / 0.4);
+                if (band > 0) { g.globalAlpha = band; line(g, 'M-10-14.4Q0-12.4 10-14.4', '#d3222e', 1.7); fill(g, 'M0-13.4L-4.4-15.8V-10.8ZM0-13.4L4.4-15.8V-10.8Z', '#d3222e'); dot(g, 0, -13.4, 1.2, '#a31620'); g.globalAlpha = 1; }
+                fill(g, 'M-11.6-9H11.6C11.2-3.2 8 0 5.2 0H-5.2C-8 0-11.2-3.2-11.6-9Z', blend(g, -9, 0, '#4b8fc9', '#2a5f94')); line(g, 'M-10.6-6.4H10.6', '#ffe08a', 1.1);
+            } },
+        },
+        // A pinwheel, which the pointer's wind turns faster, and three or four balloons.
+        'childrens-day': {
+            fall: { area: 260000, most: 4, size: [0.95, 1.4], down: [-24, -13], sway: [4, 12], spin: 0, wind: 0.8, draw: BALLOONS },
+            stand: { w: 40, h: 46, live: true, paint(g, { turn }) {
+                line(g, 'M0 0V-28', '#a87c4f', 1.8);
+                ['#ff6b6b', '#4dabf7', '#ffd43b', '#69db7c'].forEach((c, k) => at(g, 0, -29, turn + k * TAU / 4, 1.1, () => { fill(g, 'M0 0L0-12Q8-11 8.4-4.6Z', c); fill(g, 'M0 0L0-12L3.6-5Z', 'rgba(0, 0, 0, 0.13)'); }));
+                dot(g, 0, -29, 2, '#fff'); dot(g, 0, -29, 1.1, '#e8590c');
+            } },
+        },
+        // A word is written on an edge, letter by letter, and after a while the next.
+        alphabet: {
+            stand: { w: 92, h: 42, live: true, paint(g, { age, dark, still }) {
+                const long = 13, word = WORDS[Math.floor(age / long) % WORDS.length], u = still ? 6 : age % long, ink = dark ? ['#9fb0ff', '#ff9a9a', '#7fd6c8', '#ffd479'] : ['#26348f', '#c62828', '#00796b', '#b26a00'];
+                g.font = '700 21px "Google Sans Flex", Roboto, system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+                const wide = word.map(s => g.measureText(s).width + 1.5), foot = /[jqpçÇ]/.test(word.join('')) ? -6 : -1.5;
+                let x = -wide.reduce((a, b) => a + b) / 2;
+                word.forEach((s, i) => {
+                    const f = u - 0.35 - i * 0.42, down = Math.min(1, Math.max(0, f / 0.75)), out = Math.min(1, Math.max(0, (u - long + 1.6 - i * 0.08) / 0.7));
+                    if (f > 0 && out < 1) {
+                        const hop = f > 0.75 && f < 1.15 ? -3 * Math.sin((f - 0.75) / 0.4 * Math.PI) : 0;
+                        g.globalAlpha = Math.min(1, f * 4) * (1 - out);
+                        at(g, x + wide[i] / 2, foot - 16 * (1 - down * down) + hop, (1 - down) * (i % 2 ? 0.5 : -0.5), 1, () => { g.fillStyle = ink[i % 4]; g.fillText(s, -wide[i] / 2, 0); });
+                    }
+                    x += wide[i];
+                });
+                g.globalAlpha = 1;
+            } },
+        },
+    };
+    LOOKS.easters = { ...LOOKS.easter, ...LOOKS['orthodox-easter'] }; // the painted eggs and the red ones
+
+    // ── A holiday on the page ──
+    // Written for Christmas, with its snow (look.snow); the others have what LOOKS says in its place.
+    function season(look) {
         const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
         const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -182,6 +497,11 @@ window.Holidays = window.Holidays || (() => {
         }
         const lighter = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + 255 * k).toString(16).padStart(2, '0')).join('');
         function makeSprites() {
+            if (!look.snow) {
+                const make = (list, size, x, y) => (list || []).map(draw => picture(size, g => { g.translate(x, y); draw(g, dark); }));
+                sprites = { fall: make(look.plane ? [look.plane] : look.fall?.draw, 32, 16, 16), stand: make(look.stand?.sprite && [look.stand.sprite], 40, 0, 0)[0] };
+                return;
+            }
             // A flake: a soft disc of radius 5 in 12 px (drawn at 2.4 × its radius). On a dark
             // page, white; on a light one, pale blue-grey, as snow looks against a bright sky (a
             // white flake would vanish there).
@@ -285,6 +605,21 @@ window.Holidays = window.Holidays || (() => {
             flakes++;
             return p;
         }
+        // kind 3: what falls in the other holidays (look.fall), or rises.
+        const many = () => look.snow ? clamp(Math.round(W * H / FLAKE_AREA), ...FLAKES) : look.fall ? clamp(Math.round(W * H / look.fall.area), 2, look.fall.most) : 0;
+        function piece(top) {
+            const f = look.fall, down = rand(...f.down);
+            const p = {
+                kind: 3, r: 2, i: Math.floor(Math.random() * f.draw.length), size: rand(...f.size), down,
+                x: rand(-10, W + 10), y: !top ? rand(-10, H) : down > 0 ? rand(-50, -18) : H + rand(18, 50),
+                vx: 0, vy: down, ph: rand(0, TAU), fr: rand(0.12, 0.3), sw: rand(...f.sway), a: top ? 0 : 1, from: null, until: 0,
+                rot: f.spin > 0.5 ? rand(0, TAU) : rand(-0.3, 0.3), spin: rand(-1, 1) * f.spin, turn: rand(0, TAU),
+            };
+            p.px = p.x; p.py = p.y;
+            flakes++;
+            return p;
+        }
+        const drop = top => look.snow ? flake(top) : piece(top);
         function lump(x, y, vx, vy, r, from) {
             if (parts.length >= MAX_PARTS) return;
             parts.push({ kind: 2, r: clamp(r, 0.9, 2.8), x, y, px: x, py: y, vx, vy, a: 1, from, until: t + 0.5, aim: false, to: null, crystal: false });
@@ -453,6 +788,7 @@ window.Holidays = window.Holidays || (() => {
         // was scrolled to, or it is out of sight. If it has just appeared (a dialog, a module
         // opened), it starts bare and a flurry falls on it.
         function begin(d, r) {
+            if (!look.snow) return;
             if (firstAt === null) firstAt = t;
             const seen = r.top >= 0 && r.top < H;
             if (still || !seen || document.readyState !== 'complete' || t - firstAt < SETTLE || t - movedAt < 1) {
@@ -680,21 +1016,26 @@ window.Holidays = window.Holidays || (() => {
         }
         // Where the snowmen stand: they stay in their drift while it can be seen, and otherwise go
         // to another, where nothing of the page is right above the edge.
+        // Whether nothing of the page is right above d's edge at x, as far up as what stands there is tall.
+        const bare = (d, x, tall) => (tall ? Array.from({ length: Math.floor((tall - 3) / 6) }, (_, k) => 5 + 6 * k) : [12, 27]).every(up => {
+            const px = d.x + x, py = d.y - up, on = document.elementFromPoint(px, py);
+            return !on || on.contains(d.el) || !solid(on, px, py);
+        });
         function placeMen() {
-            if (host && drifts.get(host.el) === host && host.inView && !host.hidden) return;
+            if (!look.snow && !look.stand) return look.peek && hideEggs();
+            if (host && drifts.get(host.el) === host && host.inView && !host.hidden) return look.peek && hideEggs();
             host = null; men = [];
             const flat = d => d.b - d.a, marked = d => +d.el.matches('[data-holiday-decor]');
             const able = [...drifts.values()].filter(d => d.y > 34 && d.y < H && !d.hidden && flat(d) >= 85)
                 .sort((p, q) => marked(q) - marked(p) || flat(q) - flat(p));
             for (const d of able) {
-                const free = x => [12, 27].every(up => {
-                    const px = d.x + x, py = d.y - up, on = document.elementFromPoint(px, py);
-                    return !on || on.contains(d.el) || !solid(on, px, py);
-                });
-                const x = [0.84, 0.72, 0.16, 0.3].map(k => d.a + flat(d) * k).find(free);
+                const half = look.stand ? look.stand.w / 2 : 0;
+                if (flat(d) < 2 * half) continue;
+                const free = x => (half ? x - half >= d.a && x + half <= d.b : true) && [0, -half * 0.7, half * 0.7].every(k => bare(d, x + k, look.stand?.h));
+                const x = (look.snow ? [0.84, 0.72, 0.16, 0.3] : [0.86, 0.78, 0.68, 0.14, 0.3, 0.5]).map(k => d.a + flat(d) * k).find(free);
                 if (x === undefined) continue;
-                host = d; men = [{ x, k: 1, s: 0 }];
-                if (flat(d) > 600) men.push({ x: x - 27, k: 0.72, s: 0 });
+                host = d; men = [{ x, k: 1, s: 0, age: 0, turn: 0, gust: 0 }];
+                if (look.snow && flat(d) > 600) men.push({ x: x - 27, k: 0.72, s: 0 });
                 return;
             }
         }
@@ -945,9 +1286,9 @@ window.Holidays = window.Holidays || (() => {
 
         // ── Falling ──
         function fall(dt) {
-            const wind = windAt(t), target = clamp(Math.round(W * H / FLAKE_AREA), ...FLAKES);
+            const wind = windAt(t), target = many();
             // Now and then a flake comes down where the pointer is, so its heap grows.
-            if (cur.in && cur.kind !== 'none' && t > cur.gift && cur.heap.length < HEAP_MAX - 4 && cur.fy > 50 && parts.length < MAX_PARTS) {
+            if (look.snow && cur.in && cur.kind !== 'none' && t > cur.gift && cur.heap.length < HEAP_MAX - 4 && cur.fy > 50 && parts.length < MAX_PARTS) {
                 const p = flake(true);
                 flakes--;
                 p.kind = 0; p.r = rand(1.5, 2.4); p.crystal = false; p.aim = true; p.extra = true; p.a = 0;
@@ -961,6 +1302,10 @@ window.Holidays = window.Holidays || (() => {
                 if (p.kind === 2) {
                     p.vy = Math.min(p.vy + 900 * dt, 200 + 18 * p.r);
                     p.vx += (wind * 0.3 - p.vx) * Math.min(1, dt * 1.4);
+                } else if (p.kind === 3) {
+                    p.ph += p.fr * TAU * dt; p.turn += dt * (0.6 + p.fr * 4); p.rot += p.spin * dt;
+                    p.vy += (p.down - p.vy) * Math.min(1, dt * 2.5);
+                    p.vx += (wind * look.fall.wind + p.sw * Math.sin(p.ph) - p.vx) * Math.min(1, dt * 1.2);
                 } else if (p.to) {
                     // A flurry's flake: down onto what it fell for, keeping over it as it moves.
                     if (!drifts.has(p.to.el)) p.to = null;
@@ -982,14 +1327,14 @@ window.Holidays = window.Holidays || (() => {
                 p.x += p.vx * dt; p.y += p.vy * dt;
                 if (p.melts) { p.a -= dt * 2.8; p.vy *= 1 - Math.min(1, dt * 9); }
                 else if (p.a < 1) p.a = Math.min(1, p.a + dt * 2.5);
-                if ((p.melts ? p.a <= 0 : (p.kind !== 1 && land(p)) || elsewhere(p)) || p.y > H + 14 || (p.kind === 2 && (p.x < -24 || p.x > W + 24))) {
+                if ((p.melts ? p.a <= 0 : (p.kind !== 1 && p.kind !== 3 && land(p)) || elsewhere(p)) || p.y > H + (p.kind === 3 ? 52 : 14) || (p.kind === 3 && p.y < -52) || (p.kind === 2 && (p.x < -24 || p.x > W + 24))) {
                     if (p.kind !== 2 && !p.extra) flakes--;
                     parts[n] = parts[parts.length - 1]; parts.pop();
                     continue;
                 }
-                if (p.kind !== 2) { if (p.x < -14) p.x += W + 28; else if (p.x > W + 14) p.x -= W + 28; }
+                if (p.kind !== 2) { const m = p.kind === 3 ? 24 : 14; if (p.x < -m) p.x += W + 2 * m; else if (p.x > W + m) p.x -= W + 2 * m; }
             }
-            for (let k = 0; flakes < target && k < 4 && parts.length < MAX_PARTS; k++) parts.push(flake(true));
+            for (let k = 0; flakes < target && k < 4 && parts.length < MAX_PARTS; k++) parts.push(drop(true));
         }
         // Whether p lands this frame: on the pointer, or on a drift it fell onto (or that came up
         // to meet it, scrolling).
@@ -1020,8 +1365,9 @@ window.Holidays = window.Holidays || (() => {
 
         // Whether p comes to lie on something of another script's (Holidays.places), or dissolves there.
         function elsewhere(p) {
+            if (p.kind === 3 && p.down < 0) return false; // it flies
             for (const place of places) {
-                const how = place(p.x, p.y, p.py, Math.PI * p.r * p.r * (p.kind === 2 ? 1 : GAIN), p.kind !== 1);
+                const how = place(p.x, p.y, p.py, Math.PI * p.r * p.r * (p.kind === 2 ? 1 : GAIN), p.kind === 0 || p.kind === 2);
                 if (how === 'stays') return true;
                 if (how === 'melts') { p.melts = true; return false; }
             }
@@ -1061,10 +1407,11 @@ window.Holidays = window.Holidays || (() => {
         // Lights on the marked elements: round them, or standing along the top edge. Only where
         // the element can be seen.
         function lights() {
+            if (!look.snow && !look.ring) return;
             for (const L of lit) {
                 const r = L.el.getBoundingClientRect();
                 ride(L, r);
-                if (!r.width || r.bottom < -AHEAD / 2 || r.top > H + AHEAD) continue;
+                if (!r.width || r.bottom < -AHEAD / 2 || r.top > H + AHEAD || (look.ring && !L.ring)) continue;
                 if (t - L.probed > 0.3) {
                     L.probed = t;
                     const x = (r.left + r.right) / 2, y = L.ring ? (r.top + r.bottom) / 2 : r.top + 2;
@@ -1087,7 +1434,8 @@ window.Holidays = window.Holidays || (() => {
                 if (L.pic.width !== pw || L.pic.height !== ph) { L.pic.width = pw; L.pic.height = ph; }
                 g.setTransform(dpr, 0, 0, dpr, 0, 0);
                 g.clearRect(0, 0, wide, high);
-                if (L.ring) {
+                if (look.ring) look.ring(g, cx - x, cy - y, R - 5, { t, dark, still });
+                else if (L.ring) {
                     const n = clamp(Math.round(TAU * (Math.max(r.width, r.height) / grown / 2 + 5) / 18), 12, 40);
                     g.beginPath(); g.arc(cx - x, cy - y, R, 0, TAU); wire(g);
                     for (let k = 0; k < n; k++) {
@@ -1204,7 +1552,96 @@ window.Holidays = window.Holidays || (() => {
             g.setTransform(dpr / d.k, 0, 0, dpr, 0, 0);
             cut(g, cuts);
         }
+        // The figure of another holiday than Christmas (look.stand), where the snowman would be.
+        function drawFigure(dt) {
+            const f = look.stand, m = men[0];
+            if (!f || !host || !m || host.hidden || !host.near || drifts.get(host.el) !== host) return;
+            const up = host.open[clamp(Math.floor(m.x / host.cw), 0, host.n - 1)] === 1 ? 1 : 0, x = host.x + m.x - f.w / 2, y = host.y - f.h + 2;
+            m.s = still ? up : m.s + (up - m.s) * Math.min(1, dt * 5);
+            if (m.s < 0.03) return;
+            // The pointer going by is a wind, which dies down slowly.
+            if (cur.in && Math.hypot(cur.x - host.x - m.x, cur.y - y - f.h / 2) < 70) m.gust = Math.max(m.gust, Math.min(1, Math.hypot(cur.vx, cur.vy) / 700));
+            m.gust *= 1 - Math.min(1, dt * 0.7);
+            if (!still) { m.age += dt; m.turn += dt * (0.7 + 13 * m.gust); }
+            const cuts = over(x, y, f.w, f.h), key = String(cuts);
+            if (f.live || m.from !== sprites || m.key !== key) {
+                m.from = sprites; m.key = key;
+                m.pic ||= document.createElement('canvas');
+                const w = Math.ceil(f.w * dpr), h = Math.ceil(f.h * dpr), g = m.pic.getContext('2d');
+                if (m.pic.width !== w || m.pic.height !== h) { m.pic.width = w; m.pic.height = h; }
+                const hour = new Date().getHours();
+                g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, f.w, f.h);
+                g.translate(f.w / 2, f.h - 2);
+                f.paint(g, { age: m.age, t, dark, still, turn: m.turn, round: lit.some(L => L.ring && L.seen), lit: dark || hour >= 18 || hour < 6, sprite: sprites.stand });
+                g.setTransform(dpr, 0, 0, dpr, 0, 0); cut(g, cuts);
+            }
+            put(host, m.pic, x, y, 2, m.s);
+        }
+        // Easter: eggs that look out from behind the top edges of the page (look.peek), three in all. One ducks
+        // when the pointer comes close, or now and then by itself, and looks out somewhere else on that edge.
+        let eggs = [];
+        // A free place on d's edge for egg `me`: with nothing right above, and away from the others and from what stands there.
+        const spot = (d, me) => {
+            const taken = eggs.filter(q => q.d === d && q !== me).map(q => [q.x, 90]);
+            if (look.stand && host === d) taken.push([men[0].x, look.stand.w / 2 + 16]);
+            for (let k = 0; k < 8; k++) {
+                const x = d.a + rand(18, d.b - d.a - 18);
+                if (d.open[Math.floor(x / d.cw)] === 1 && !taken.some(([at, r]) => Math.abs(at - x) < r) && [-10, 0, 10].every(k => bare(d, x + k, 28))) return x;
+            }
+            return null;
+        };
+        function hideEggs() {
+            eggs = eggs.filter(q => drifts.get(q.d.el) === q.d && q.d.near);
+            for (const many of [1, 2]) for (const d of near) {
+                if (eggs.length >= 3) return;
+                if (d.y < 34 || d.y > H - 10 || d.hidden || d.b - d.a < (many > 1 ? 280 : 90) || eggs.filter(q => q.d === d).length >= many) continue;
+                const x = spot(d);
+                if (x === null) continue;
+                const free = look.peek.map((_, i) => i).filter(i => !eggs.some(q => q.i === i));
+                eggs.push({ d, x, i: free[Math.floor(rand(0, free.length))], up: 0, gone: rand(0, 1.5), stay: rand(8, 20), lean: rand(-0.3, 0.3), pic: document.createElement('canvas') });
+            }
+        }
+        function drawEggs(dt) {
+            for (const q of eggs) {
+                const { d } = q;
+                if (drifts.get(d.el) !== d || !d.near || d.hidden) continue;
+                const close = cur.in && Math.hypot(cur.x - d.x - q.x, cur.y - d.y + 6) < 62;
+                if (close) q.gone = 2.5; else if ((q.stay -= dt) < 0) { q.gone = 1.4; q.stay = rand(10, 24); } else q.gone -= dt;
+                q.up = still ? 1 : clamp(q.up + (q.gone > 0 ? -dt * 6 : dt * 1.3));
+                if (q.up <= 0) { if (!close && q.gone > 0 && q.gone < 0.1) { const x = spot(d, q); if (x !== null) { q.x = x; q.lean = rand(-0.3, 0.3); } } continue; }
+                const w = 40, h = 26, x = d.x + q.x - w / 2, y = d.y - h, g = q.pic.getContext('2d'), pw = Math.ceil(w * dpr), ph = Math.ceil(h * dpr);
+                if (q.pic.width !== pw || q.pic.height !== ph) { q.pic.width = pw; q.pic.height = ph; }
+                g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+                g.save(); g.translate(w / 2, h + 25 - 18 * (1 - (1 - q.up) ** 2)); g.rotate(q.lean + (still ? 0 : 0.05 * Math.sin(t * 1.1 + q.i))); g.scale(1.8, 1.8); look.peek[q.i](g, dark); g.restore();
+                cut(g, over(x, y, w, h));
+                put(d, q.pic, x, y, 2);
+            }
+        }
+        // Teacher's Day: a paper plane crosses the window now and then, makes a loop, and leaves a dotted line.
+        let trip = null, nextTrip = 1.5;
+        function drawPlane(dt) {
+            if (!look.plane || still) return;
+            if (!trip) {
+                if (t < nextTrip) return;
+                trip = { u: 0, side: Math.random() < 0.5 ? -1 : 1, y: rand(H * 0.2, H * 0.6), rise: rand(-60, 20), loop: rand(0.34, 0.56), long: clamp(W / 150, 5, 10) };
+            }
+            const q = trip, way = u => {
+                const f = clamp((u - q.loop) / 0.2) * TAU, x = -40 + (W + 80) * (u - 0.1 * clamp((u - q.loop) / 0.2)) / 0.9 - 0;
+                return [q.side > 0 ? x + 38 * Math.sin(f) : W - x - 38 * Math.sin(f), q.y + q.rise * u + 22 * Math.sin(u * 7) - 38 * (1 - Math.cos(f))];
+            };
+            q.u += dt / q.long;
+            if (q.u > 1.25) { trip = null; nextTrip = t + rand(11, 20); return; }
+            ctx.fillStyle = dark ? '#c9d4ee' : '#6f86b3';
+            for (let k = 1; k < 26; k++) { const u = Math.floor((q.u * 90) - k) / 90; if (u < 0 || u > 1) continue; const [x, y] = way(u); ctx.globalAlpha = 0.65 * (1 - k / 26); ctx.beginPath(); ctx.arc(x, y, 1.2, 0, TAU); ctx.fill(); }
+            ctx.globalAlpha = 1;
+            if (q.u > 1) return;
+            const [x, y] = way(q.u), [x1, y1] = way(q.u + 0.004), a = Math.atan2(y1 - y, x1 - x), c = Math.cos(a), s = Math.sin(a), v = q.side > 0 ? 1 : -1;
+            ctx.setTransform(dpr * c, dpr * s, -dpr * s * v, dpr * c * v, dpr * x, dpr * y);
+            ctx.drawImage(sprites.fall[0], -16, -16, 32, 32);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
         function drawMen(dt) {
+            if (!look.snow) { drawFigure(dt); if (look.peek) drawEggs(dt); return; }
             if (!host || host.hidden || !host.near || drifts.get(host.el) !== host) return;
             men.forEach((m, j) => {
                 const i = clamp(Math.floor(m.x / host.cw), 1, host.n - 2);
@@ -1229,6 +1666,7 @@ window.Holidays = window.Holidays || (() => {
         function drawParts() {
             const { flake: img, crystal } = sprites;
             for (const p of parts) {
+                if (p.kind === 3) { drawPiece(p); continue; }
                 ctx.globalAlpha = p.a * (p.kind === 1 ? (dark ? 0.45 : 0.55) : 0.95);
                 if (p.crystal) {
                     const s = p.r * 4.2, cos = Math.cos(p.rot), sin = Math.sin(p.rot);
@@ -1241,6 +1679,47 @@ window.Holidays = window.Holidays || (() => {
                 }
             }
             ctx.globalAlpha = 1;
+        }
+        function drawPiece(p) {
+            const f = look.fall, s = p.size;
+            // Turned over as it falls: narrower and wider, never quite edge on.
+            const thin = f.flip ? 0.3 + 0.7 * Math.abs(Math.cos(p.turn)) : 1, cos = Math.cos(p.rot) * s, sin = Math.sin(p.rot) * s;
+            ctx.globalAlpha = p.a * 0.92;
+            ctx.setTransform(dpr * cos * thin, dpr * sin * thin, -dpr * sin, dpr * cos, dpr * p.x, dpr * p.y);
+            ctx.drawImage(sprites.fall[p.i], -16, -16, 32, 32);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        // New Year: now and then a small rocket goes up in the upper part of the window, and opens. Where each
+        // spark is follows from how long ago that was; nothing flashes.
+        let rockets = [], nextRocket = 0;
+        function fireworks(dt) {
+            if (still || !look.fireworks) return;
+            if (t > nextRocket) {
+                nextRocket = t + rand(1.6, 4.2);
+                const c = Math.floor(rand(0, 5));
+                rockets.push({ x: rand(W * 0.08, W * 0.92), y: rand(H * 0.1, H * 0.42), R: rand(46, 80), n: Math.round(rand(16, 24)), age: -0.9, turn: rand(0, TAU),
+                    c: (dark ? ['255, 214, 102', '255, 120, 120', '120, 190, 255', '140, 230, 150', '220, 160, 255'] : ['214, 150, 20', '214, 48, 60', '40, 110, 210', '30, 150, 80', '150, 70, 200'])[c] });
+            }
+            for (const q of rockets) {
+                q.age += dt;
+                if (q.age < 0) { // on its way up
+                    const y = q.y + 190 * (q.age / 0.9) ** 2, l = ctx.createLinearGradient(0, y, 0, y + 26);
+                    l.addColorStop(0, `rgba(${q.c}, 0.7)`); l.addColorStop(1, `rgba(${q.c}, 0)`);
+                    ctx.fillStyle = l; ctx.fillRect(q.x - 0.8, y, 1.6, 26);
+                    continue;
+                }
+                const far = 1 - Math.exp(-3.2 * q.age), was = 1 - Math.exp(-3.2 * Math.max(0, q.age - 0.24)), fade = clamp(1 - (q.age - 0.7) / 1);
+                ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(${q.c}, ${(0.95 * fade).toFixed(3)})`;
+                for (const [k, w] of [[1, 2.1], [0.58, 1.6]]) {
+                    ctx.lineWidth = w; ctx.beginPath();
+                    for (let i = 0; i < q.n; i++) {
+                        const a = q.turn + (i + (k < 1 ? 0.5 : 0)) / q.n * TAU, r = q.R * k * (0.9 + 0.1 * Math.sin(i * 7.7)), c = Math.cos(a) * r, s = Math.sin(a) * r;
+                        ctx.moveTo(q.x + c * was, q.y + s * was + 16 * q.age * q.age); ctx.lineTo(q.x + c * far, q.y + s * far + 17 * q.age * q.age);
+                    }
+                    ctx.stroke();
+                }
+            }
+            rockets = rockets.filter(q => q.age < 1.7);
         }
         // The pointer's heap: its outline round all of it first, then the snow over that, so it
         // reads as one lump.
@@ -1261,6 +1740,8 @@ window.Holidays = window.Holidays || (() => {
             // What was there and was not put again goes.
             for (const c of placed.keys()) if (!placing.has(c)) c.remove();
             [placed, placing] = [placing, placed]; placing.clear();
+            fireworks(dt);
+            drawPlane(dt);
             drawParts();
             drawHeap();
             cut(ctx, holes); // the open menus
@@ -1367,11 +1848,11 @@ window.Holidays = window.Holidays || (() => {
             motion?.addEventListener?.('change', calm, { signal: life.signal });
             calm();
             size(); theme();
-            if (!still) for (let k = clamp(Math.round(W * H / FLAKE_AREA), ...FLAKES); k > 0; k--) parts.push(flake(false));
+            if (!still) for (let k = many(); k > 0; k--) parts.push(drop(false));
             raf = requestAnimationFrame(frame);
         }
         return {
-            scatter(list) { if (running && !still) for (const q of list) lump(q.x, q.y, q.vx, q.vy, q.r, null); },
+            scatter(list) { if (running && !still && look.snow) for (const q of list) lump(q.x, q.y, q.vx, q.vy, q.r, null); },
             start() {
                 if (running) return;
                 running = true;
@@ -1394,13 +1875,14 @@ window.Holidays = window.Holidays || (() => {
         };
     }
 
-    check();
-    setInterval(check, 60000);
+    const daily = () => { check(); if (forced === null) ask(today()); };
+    daily();
+    setInterval(daily, 60000);
 
     return {
         // Tries a holiday out of its days (without a name: today's, or the first).
         start(name) {
-            forced = HOLIDAYS.some(h => h.name === name) ? name : (HOLIDAYS.find(h => h.when(new Date())) || HOLIDAYS[0]).name;
+            forced = HOLIDAYS.some(h => h.name === name) ? name : (holidayOn(today()) || HOLIDAYS.find(h => h.name === 'christmas')).name;
             check();
         },
         stop() { forced = false; check(); },
@@ -1409,6 +1891,8 @@ window.Holidays = window.Holidays || (() => {
         scatter(list) { active?.run.scatter(list); },
         get current() { return active ? active.name : null; },
         get list() { return HOLIDAYS.map(h => h.name); },
+        // The name of the one that is on on a day (a Date, by its local date), or null.
+        on(date) { return holidayOn(today(date))?.name || null; },
         get state() { return active ? { holiday: active.name, ...active.run.state } : null; },
     };
 })();
